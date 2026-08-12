@@ -1,21 +1,41 @@
 from app.projects.context import ProjectContext
 
+
 print("=" * 40)
 print("Project Context Test")
 print("=" * 40)
 
+
 context = ProjectContext()
 
-context.set_current("Uber")
 
-print()
+print("\nBefore Set")
+print("Current:", context.get_current())
 
-print("Current Project")
-print(context.current())
 
-print()
+print("\nSetting Uber...")
+
+project = context.set_current("Uber")
+
+print("Current:", project)
+
+
+print("\nCurrent Name")
+print(context.current_name())
+
+
+print("\nHas Current?")
+print(context.has_current())
+
+
+print("\nClearing...")
 
 context.clear()
 
-print("After Clear")
-print(context.current())
+
+print("\nAfter Clear")
+print("Current:", context.get_current())
+
+
+print("\nHas Current?")
+print(context.has_current())

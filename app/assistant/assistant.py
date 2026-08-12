@@ -5,6 +5,8 @@ from app.conversation.manager import ConversationManager
 from app.decision.engine import DecisionEngine
 from app.execution.engine import ExecutionEngine
 from app.planner.planner import Planner
+from app.projects.context import ProjectContext
+from app.projects.manager import ProjectManager
 from app.response.formatter import ResponseFormatter
 from app.session.manager import SessionManager
 from app.skills.manager import SkillManager
@@ -14,7 +16,7 @@ class KaraAssistant:
     """
     Kara's main entry point.
 
-    Coordinates every subsystem:
+    Coordinates:
 
     - Rule Parser
     - Context Resolver
@@ -23,6 +25,8 @@ class KaraAssistant:
     - Conversation Manager
     - Execution Engine
     - Session Manager
+    - Project Manager
+    - Project Context
     - Skill Manager
     - Response Formatter
     """
@@ -41,22 +45,36 @@ class KaraAssistant:
         # -----------------------------
 
         self.context = ContextManager()
+
         self.session = SessionManager()
+
         self.conversation = ConversationManager()
+
+        # -----------------------------
+        # Project State
+        # -----------------------------
+
+        self.project_manager = ProjectManager()
+
+        self.project_context = ProjectContext(
+            manager=self.project_manager
+        )
 
         # -----------------------------
         # Context Resolver
         # -----------------------------
 
         self.context_resolver = ContextResolver(
-            self.session
+            session=self.session
         )
 
         # -----------------------------
         # Skills
         # -----------------------------
 
-        self.skill_manager = SkillManager()
+        self.skill_manager = SkillManager(
+            project_context=self.project_context
+        )
 
         # -----------------------------
         # Response Formatter
@@ -65,10 +83,14 @@ class KaraAssistant:
         self.formatter = ResponseFormatter()
 
         # -----------------------------
-        # Engines
+        # Decision Engine
         # -----------------------------
 
         self.decision_engine = DecisionEngine()
+
+        # -----------------------------
+        # Execution Engine
+        # -----------------------------
 
         self.execution_engine = ExecutionEngine(
             skill_manager=self.skill_manager,
@@ -76,20 +98,26 @@ class KaraAssistant:
             session=self.session,
         )
 
+    # =================================================
+    # Process Command
+    # =================================================
+
     def process(self, command: str):
-        """
-        Process a user message.
-        """
 
         command = command.strip()
 
-        # =====================================
-        # Handle replies to previous questions
-        # =====================================
+        if not command:
+            return "Please enter a command."
+
+        # =============================================
+        # Conversation Reply
+        # =============================================
 
         if self.conversation.is_reply(command):
 
-            reply = self.conversation.resolve_reply(command)
+            reply = self.conversation.resolve_reply(
+                command
+            )
 
             if reply == "yes":
 
@@ -98,7 +126,9 @@ class KaraAssistant:
                 if plan is None:
                     return "There is nothing to continue."
 
-                results = self.execution_engine.execute(plan)
+                results = self.execution_engine.execute(
+                    plan
+                )
 
                 return self.formatter.format(results)
 
@@ -106,39 +136,47 @@ class KaraAssistant:
 
                 return self.conversation.reject()
 
-        # =====================================
-        # Parse command
-        # =====================================
+        # =============================================
+        # Parse Command
+        # =============================================
 
         task = self.parser.parse(command)
 
-        # =====================================
-        # Resolve context
-        # =====================================
+        # =============================================
+        # Unknown Command
+        # =============================================
+
+        if task["intent"] == "unknown":
+
+            return (
+                "Sorry, I don't understand "
+                "that yet."
+            )
+
+        # =============================================
+        # Resolve Context
+        # =============================================
 
         task = self.context_resolver.resolve(task)
 
-        # =====================================
-        # Unknown command
-        # =====================================
-
-        if task["intent"] == "unknown":
-            return "Sorry, I don't understand that yet."
-
-        # =====================================
-        # Create execution plan
-        # =====================================
+        # =============================================
+        # Create Execution Plan
+        # =============================================
 
         plan = self.planner.create_plan(task)
 
-        # =====================================
-        # Evaluate the plan
-        # =====================================
+        # =============================================
+        # Evaluate Plan
+        # =============================================
 
         decision = self.decision_engine.evaluate(
             plan,
             self.session,
         )
+
+        # =============================================
+        # Decision Requires Confirmation
+        # =============================================
 
         if not decision.proceed:
 
@@ -151,10 +189,12 @@ class KaraAssistant:
 
             return decision.question
 
-        # =====================================
-        # Execute the approved plan
-        # =====================================
+        # =============================================
+        # Execute
+        # =============================================
 
-        results = self.execution_engine.execute(plan)
+        results = self.execution_engine.execute(
+            plan
+        )
 
         return self.formatter.format(results)

@@ -1,21 +1,26 @@
 from app.execution.models.action_result import ActionResult
 from app.execution.models.result import ExecutionResult
 
-
 class ResponseFormatter:
     """
     Converts execution results into natural,
     human-friendly responses.
 
-    Supports both:
+    ```
+    Supports:
 
-    • Legacy string messages
-    • Structured ActionResult objects
+    - Legacy string messages
+    - Structured ActionResult objects
+    - Project context responses
     """
 
     SUCCESS = "✓"
     ERROR = "✗"
     INFO = "•"
+
+    # =================================================
+    # Format Multiple Results
+    # =================================================
 
     def format(self, results: list[ExecutionResult]) -> str:
 
@@ -34,33 +39,42 @@ class ResponseFormatter:
             else:
                 failed += 1
 
-            lines.append(self._format_result(result))
+            lines.append(
+                self._format_result(result)
+            )
 
-        # -------------------------
+        # ---------------------------------------------
         # Summary
-        # -------------------------
+        # ---------------------------------------------
 
         if len(results) > 1:
 
             summary = []
 
             if success:
-                summary.append(f"{success} completed")
+                summary.append(
+                    f"{success} completed"
+                )
 
             if failed:
-                summary.append(f"{failed} failed")
+                summary.append(
+                    f"{failed} failed"
+                )
 
             if summary:
+
                 lines.append("")
+
                 lines.append(
-                    f"{self.INFO} Summary: {', '.join(summary)}"
+                    f"{self.INFO} Summary: "
+                    f"{', '.join(summary)}"
                 )
 
         return "\n".join(lines)
 
-    # -------------------------------------------------
-    # Format one execution result
-    # -------------------------------------------------
+    # =================================================
+    # Format One Execution Result
+    # =================================================
 
     def _format_result(
         self,
@@ -69,28 +83,39 @@ class ResponseFormatter:
 
         message = result.message
 
+        # ---------------------------------------------
         # Structured ActionResult
+        # ---------------------------------------------
+
         if isinstance(message, ActionResult):
+
             return self._format_action(message)
 
-        # Legacy string support
+        # ---------------------------------------------
+        # Legacy String
+        # ---------------------------------------------
+
         if result.success:
+
             return str(message)
 
-        return f"{self.ERROR} {message}"
+        return (
+            f"{self.ERROR} "
+            f"{message}"
+        )
 
-    # -------------------------------------------------
+    # =================================================
     # Format ActionResult
-    # -------------------------------------------------
+    # =================================================
 
     def _format_action(
         self,
         action: ActionResult,
     ) -> str:
 
-        # -------------------------
-        # Open Application
-        # -------------------------
+        # =================================================
+        # OPEN APPLICATION
+        # =================================================
 
         if action.action == "open_application":
 
@@ -100,24 +125,33 @@ class ResponseFormatter:
             )
 
             if action.success:
-                return f"{self.SUCCESS} Opened {app}."
+
+                return (
+                    f"{self.SUCCESS} "
+                    f"Opened {app}."
+                )
 
             if action.error == "unknown_application":
+
                 return (
                     f"{self.ERROR} "
-                    f"I don't know how to open '{app}'."
+                    f"I don't know how to open "
+                    f"'{app}'."
                 )
 
             if action.error == "not_installed":
+
                 return (
                     f"{self.ERROR} "
                     f"{app.title()} is not installed."
                 )
 
             if action.error:
+
                 return (
                     f"{self.ERROR} "
-                    f"Failed to open {app}: {action.error}"
+                    f"Failed to open {app}: "
+                    f"{action.error}"
                 )
 
             return (
@@ -125,85 +159,97 @@ class ResponseFormatter:
                 f"Couldn't open {app}."
             )
 
-        # -------------------------
-        # Browser
-        # -------------------------
+        # =================================================
+        # BROWSER OPEN
+        # =================================================
 
         elif action.action == "browser_open":
 
-            url = action.payload.get("url", "")
+            url = action.payload.get(
+                "url",
+                "",
+            )
 
             if action.success:
-                return f"{self.SUCCESS} Opened {url}."
 
-            return f"{self.ERROR} Couldn't open {url}."
+                return (
+                    f"{self.SUCCESS} "
+                    f"Opened {url}."
+                )
 
-        # -------------------------
-        # Continue Project
-        # -------------------------
+            if action.error:
+
+                return (
+                    f"{self.ERROR} "
+                    f"Couldn't open {url}: "
+                    f"{action.error}"
+                )
+
+            return (
+                f"{self.ERROR} "
+                f"Couldn't open {url}."
+            )
+
+        # =================================================
+        # CONTINUE PROJECT
+        # =================================================
 
         elif action.action == "continue_project":
 
             if not action.success:
 
-                return action.payload.get(
-                    "message",
-                    "Couldn't continue the project.",
+                return (
+                    f"{self.ERROR} "
+                    + action.payload.get(
+                        "message",
+                        "Couldn't continue the project.",
+                    )
                 )
 
-            lines = [
-                f"{self.SUCCESS} Switched to {action.payload['project']}.",
-            ]
+            return self._format_project(
+                action,
+                title=(
+                    f"{self.SUCCESS} "
+                    f"Switched to "
+                    f"{action.payload.get('project', 'project')}."
+                ),
+            )
 
-            if action.payload.get("backend"):
-                lines.append(
-                    f"Backend: {action.payload['backend']}"
+        # =================================================
+        # CURRENT PROJECT
+        # =================================================
+
+        elif action.action == "current_project":
+
+            if not action.success:
+
+                return (
+                    f"{self.ERROR} "
+                    + action.payload.get(
+                        "message",
+                        "You don't have an active "
+                        "project right now.",
+                    )
                 )
 
-            if action.payload.get("frontend"):
-                lines.append(
-                    f"Frontend: {action.payload['frontend']}"
-                )
+            return self._format_project(
+                action,
+                title=(
+                    f"{self.SUCCESS} "
+                    f"You are working on "
+                    f"{action.payload.get('project', 'project')}."
+                ),
+            )
 
-            if action.payload.get("database"):
-                lines.append(
-                    f"Database: {action.payload['database']}"
-                )
-
-            if action.payload.get("branch"):
-                lines.append(
-                    f"Branch: {action.payload['branch']}"
-                )
-
-            if action.payload.get("workspace"):
-                lines.append(
-                    f"Workspace: {action.payload['workspace']}"
-                )
-
-            if action.payload.get("status"):
-                lines.append(
-                    f"Status: {action.payload['status']}"
-                )
-
-            if action.payload.get("last_task"):
-                lines.append("")
-                lines.append("Last task:")
-                lines.append(action.payload["last_task"])
-
-            if action.payload.get("next_task"):
-                lines.append("")
-                lines.append("Next task:")
-                lines.append(action.payload["next_task"])
-
-            return "\n".join(lines)
-
-        # -------------------------
-        # Battery
-        # -------------------------
+        # =================================================
+        # BATTERY
+        # =================================================
 
         elif action.action == "battery_status":
 
-            level = action.payload.get("level")
+            level = action.payload.get(
+                "level"
+            )
 
             charging = (
                 "charging"
@@ -219,27 +265,38 @@ class ResponseFormatter:
                 f"and is {charging}."
             )
 
-        # -------------------------
+        # =================================================
         # CPU
-        # -------------------------
+        # =================================================
 
         elif action.action == "cpu_status":
 
-            usage = action.payload.get("usage")
-
-            return (
-                f"CPU usage is {usage}%."
+            usage = action.payload.get(
+                "usage"
             )
 
-        # -------------------------
-        # Memory
-        # -------------------------
+            return (
+                f"CPU usage is "
+                f"{usage}%."
+            )
+
+        # =================================================
+        # MEMORY
+        # =================================================
 
         elif action.action == "memory_status":
 
-            used = action.payload.get("used")
-            total = action.payload.get("total")
-            percent = action.payload.get("percent")
+            used = action.payload.get(
+                "used"
+            )
+
+            total = action.payload.get(
+                "total"
+            )
+
+            percent = action.payload.get(
+                "percent"
+            )
 
             return (
                 f"Memory usage is "
@@ -248,15 +305,23 @@ class ResponseFormatter:
                 f"({percent}%)."
             )
 
-        # -------------------------
-        # Disk
-        # -------------------------
+        # =================================================
+        # DISK
+        # =================================================
 
         elif action.action == "disk_status":
 
-            used = action.payload.get("used")
-            total = action.payload.get("total")
-            percent = action.payload.get("percent")
+            used = action.payload.get(
+                "used"
+            )
+
+            total = action.payload.get(
+                "total"
+            )
+
+            percent = action.payload.get(
+                "percent"
+            )
 
             return (
                 f"Disk usage is "
@@ -265,8 +330,130 @@ class ResponseFormatter:
                 f"({percent}%)."
             )
 
-        # -------------------------
-        # Unknown Action
-        # -------------------------
+        # =================================================
+        # UNKNOWN ACTION
+        # =================================================
 
         return str(action.payload)
+
+    # =================================================
+    # Format Project
+    # =================================================
+
+    def _format_project(
+        self,
+        action: ActionResult,
+        title: str,
+    ) -> str:
+
+        payload = action.payload
+
+        lines = [
+            title,
+        ]
+
+        # ---------------------------------------------
+        # Basic Project Information
+        # ---------------------------------------------
+
+        if payload.get("path"):
+
+            lines.append(
+                f"Path: {payload['path']}"
+            )
+
+        if payload.get("github"):
+
+            lines.append(
+                f"GitHub: {payload['github']}"
+            )
+
+        if payload.get("backend"):
+
+            lines.append(
+                f"Backend: {payload['backend']}"
+            )
+
+        if payload.get("frontend"):
+
+            lines.append(
+                f"Frontend: {payload['frontend']}"
+            )
+
+        if payload.get("database"):
+
+            lines.append(
+                f"Database: {payload['database']}"
+            )
+
+        if payload.get("branch"):
+
+            lines.append(
+                f"Branch: {payload['branch']}"
+            )
+
+        if payload.get("workspace"):
+
+            lines.append(
+                f"Workspace: {payload['workspace']}"
+            )
+
+        if payload.get("status"):
+
+            lines.append(
+                f"Status: {payload['status']}"
+            )
+
+        # ---------------------------------------------
+        # Last Task
+        # ---------------------------------------------
+
+        if payload.get("last_task"):
+
+            lines.append("")
+
+            lines.append(
+                "Last task:"
+            )
+
+            lines.append(
+                payload["last_task"]
+            )
+
+        # ---------------------------------------------
+        # Next Task
+        # ---------------------------------------------
+
+        if payload.get("next_task"):
+
+            lines.append("")
+
+            lines.append(
+                "Next task:"
+            )
+
+            lines.append(
+                payload["next_task"]
+            )
+
+        # ---------------------------------------------
+        # Notes
+        # ---------------------------------------------
+
+        notes = payload.get("notes")
+
+        if notes:
+
+            lines.append("")
+
+            lines.append(
+                "Notes:"
+            )
+
+            for note in notes:
+
+                lines.append(
+                    f"- {note}"
+                )
+
+        return "\n".join(lines)

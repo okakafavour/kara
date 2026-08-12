@@ -1,24 +1,33 @@
 from rich.console import Console
 
+
 console = Console()
 
 
 class RuleParser:
     """
     Fast rule-based parser for simple commands.
+
+    Converts natural-language commands into
+    structured tasks containing:
+
+    - intent
+    - entities
     """
 
     def __init__(self):
-        console.log("[green]Rule Parser initialized[/green]")
+        console.log(
+            "[green]Rule Parser initialized[/green]"
+        )
 
     def parse(self, command: str) -> dict:
 
         original = command.strip()
         command = original.lower()
 
-        # ------------------------
+        # =========================================
         # BATTERY STATUS
-        # ------------------------
+        # =========================================
 
         battery_questions = [
             "what's my battery",
@@ -29,16 +38,18 @@ class RuleParser:
             "how much battery",
         ]
 
-        if any(text in command for text in battery_questions):
-
+        if any(
+            text in command
+            for text in battery_questions
+        ):
             return {
                 "intent": "battery_status",
                 "entities": {},
             }
 
-        # ------------------------
+        # =========================================
         # CPU STATUS
-        # ------------------------
+        # =========================================
 
         cpu_questions = [
             "cpu usage",
@@ -47,16 +58,18 @@ class RuleParser:
             "how much cpu",
         ]
 
-        if any(text in command for text in cpu_questions):
-
+        if any(
+            text in command
+            for text in cpu_questions
+        ):
             return {
                 "intent": "cpu_status",
                 "entities": {},
             }
 
-        # ------------------------
+        # =========================================
         # MEMORY STATUS
-        # ------------------------
+        # =========================================
 
         memory_questions = [
             "memory usage",
@@ -66,16 +79,18 @@ class RuleParser:
             "how much ram",
         ]
 
-        if any(text in command for text in memory_questions):
-
+        if any(
+            text in command
+            for text in memory_questions
+        ):
             return {
                 "intent": "memory_status",
                 "entities": {},
             }
 
-        # ------------------------
+        # =========================================
         # DISK STATUS
-        # ------------------------
+        # =========================================
 
         disk_questions = [
             "disk usage",
@@ -85,16 +100,18 @@ class RuleParser:
             "free space",
         ]
 
-        if any(text in command for text in disk_questions):
-
+        if any(
+            text in command
+            for text in disk_questions
+        ):
             return {
                 "intent": "disk_status",
                 "entities": {},
             }
 
-        # ------------------------
+        # =========================================
         # START WORKSPACE
-        # ------------------------
+        # =========================================
 
         workspace_commands = [
             "start work",
@@ -105,7 +122,6 @@ class RuleParser:
         ]
 
         if command in workspace_commands:
-
             return {
                 "intent": "start_workspace",
                 "entities": {
@@ -113,9 +129,49 @@ class RuleParser:
                 },
             }
 
-        # ------------------------
+        # =========================================
+        # CURRENT PROJECT
+        # =========================================
+        #
+        # Examples:
+        #
+        # what am i working on
+        # what am i currently working on
+        # what project am i working on
+        # which project am i working on
+        # what's my current project
+        # what is my current project
+        # current project
+        # active project
+        # what project am i on
+        #
+
+        current_project_questions = [
+            "what am i working on",
+            "what am i currently working on",
+            "what project am i working on",
+            "what project am i currently working on",
+            "which project am i working on",
+            "which project am i currently working on",
+            "what's my current project",
+            "what is my current project",
+            "what is the current project",
+            "what project am i on",
+            "which project am i on",
+            "current project",
+            "active project",
+            "what am i working on right now",
+        ]
+
+        if command in current_project_questions:
+            return {
+                "intent": "current_project",
+                "entities": {},
+            }
+
+        # =========================================
         # PROJECT COMMANDS
-        # ------------------------
+        # =========================================
 
         project_prefixes = [
             "continue ",
@@ -128,7 +184,9 @@ class RuleParser:
 
             if command.startswith(prefix):
 
-                project = original[len(prefix):].strip()
+                project = original[
+                    len(prefix):
+                ].strip()
 
                 return {
                     "intent": "continue_project",
@@ -137,14 +195,19 @@ class RuleParser:
                     },
                 }
 
-        # Handle:
+        # =========================================
+        # OPEN PROJECT
+        # =========================================
+        #
+        # Example:
+        #
         # open Uber project
+        #
 
         if (
             command.startswith("open ")
             and command.endswith(" project")
         ):
-
             project = original[5:-8].strip()
 
             return {
@@ -154,9 +217,9 @@ class RuleParser:
                 },
             }
 
-        # ------------------------
+        # =========================================
         # OPEN APPLICATION
-        # ------------------------
+        # =========================================
 
         if command.startswith("open "):
 
@@ -169,9 +232,9 @@ class RuleParser:
                 },
             }
 
-        # ------------------------
+        # =========================================
         # REMEMBER
-        # ------------------------
+        # =========================================
 
         if command.startswith("remember "):
 
@@ -179,9 +242,15 @@ class RuleParser:
 
             if " is " in sentence:
 
-                key, value = sentence.split(" is ", 1)
+                key, value = sentence.split(
+                    " is ",
+                    1,
+                )
 
-                key = key.replace("my", "").strip()
+                key = key.replace(
+                    "my",
+                    "",
+                ).strip()
 
                 return {
                     "intent": "remember",
@@ -191,13 +260,15 @@ class RuleParser:
                     },
                 }
 
-        # ------------------------
+        # =========================================
         # RECALL
-        # ------------------------
+        # =========================================
 
         if command.startswith("what is my "):
 
-            key = original[len("what is my "):].strip()
+            key = original[
+                len("what is my "):
+            ].strip()
 
             return {
                 "intent": "recall",
@@ -206,9 +277,9 @@ class RuleParser:
                 },
             }
 
-        # ------------------------
+        # =========================================
         # UNKNOWN
-        # ------------------------
+        # =========================================
 
         return {
             "intent": "unknown",

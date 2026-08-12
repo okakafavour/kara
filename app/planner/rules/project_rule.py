@@ -5,27 +5,119 @@ from app.planner.rules.base import BasePlanningRule
 
 class ProjectRule(BasePlanningRule):
     """
-    Planning rule for continuing or switching projects.
+    Planning rule for project-related commands.
     """
 
     @property
-    def intents(self):
+    def intents(self) -> list[str]:
+
         return [
             "continue_project",
+            "current_project",
+            "project_next_task",
+            "project_last_task",
+            "project_notes",
         ]
 
-    def expand(self, task):
+    def expand(self, task: dict) -> ExecutionPlan:
 
-        entities = task.get("entities", {})
+        intent = task.get("intent")
 
-        project = entities.get("project", "")
+        entities = task.get(
+            "entities",
+            {},
+        )
+
+        # -----------------------------------------
+        # Continue / Switch Project
+        # -----------------------------------------
+
+        if intent == "continue_project":
+
+            project = entities.get(
+                "project",
+                "",
+            )
+
+            return ExecutionPlan(
+                goal=f"Continue {project}",
+                steps=[
+                    Step(
+                        intent="continue_project",
+                        entities=entities,
+                    )
+                ],
+            )
+
+        # -----------------------------------------
+        # Current Project
+        # -----------------------------------------
+
+        if intent == "current_project":
+
+            return ExecutionPlan(
+                goal="Get current project",
+                steps=[
+                    Step(
+                        intent="current_project",
+                        entities={},
+                    )
+                ],
+            )
+
+        # -----------------------------------------
+        # Next Task
+        # -----------------------------------------
+
+        if intent == "project_next_task":
+
+            return ExecutionPlan(
+                goal="Get next project task",
+                steps=[
+                    Step(
+                        intent="project_next_task",
+                        entities={},
+                    )
+                ],
+            )
+
+        # -----------------------------------------
+        # Last Task
+        # -----------------------------------------
+
+        if intent == "project_last_task":
+
+            return ExecutionPlan(
+                goal="Get last project task",
+                steps=[
+                    Step(
+                        intent="project_last_task",
+                        entities={},
+                    )
+                ],
+            )
+
+        # -----------------------------------------
+        # Project Notes
+        # -----------------------------------------
+
+        if intent == "project_notes":
+
+            return ExecutionPlan(
+                goal="Get project notes",
+                steps=[
+                    Step(
+                        intent="project_notes",
+                        entities={},
+                    )
+                ],
+            )
+
+        # -----------------------------------------
+        # Unknown
+        # -----------------------------------------
 
         return ExecutionPlan(
-            goal=f"Continue {project}",
-            steps=[
-                Step(
-                    intent="continue_project",
-                    entities=entities,
-                )
-            ],
+            goal="Unknown project command",
+            steps=[],
         )
