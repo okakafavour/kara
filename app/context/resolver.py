@@ -66,11 +66,7 @@ class ContextResolver:
                 "resume workspace",
             ]:
 
-                workspace = getattr(
-                    self.session,
-                    "current_workspace",
-                    None,
-                )
+                workspace = self.session.current_workspace()
 
                 if workspace:
 

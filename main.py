@@ -1,6 +1,8 @@
+
 from rich.console import Console
 
-from app.core.core import KaraCore
+from app.assistant.assistant import KaraAssistant
+
 
 console = Console()
 
@@ -9,12 +11,13 @@ def main():
     console.print("""
 [bold cyan]
 ╔══════════════════════════════════════╗
-║          KARA AI ASSISTANT           ║
+║             KARA AI                  ║
+║        DESKTOP ASSISTANT             ║
 ╚══════════════════════════════════════╝
 [/bold cyan]
 """)
 
-    kara = KaraCore()
+    kara = KaraAssistant()
     kara.start()
 
 

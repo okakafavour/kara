@@ -1,17 +1,18 @@
+
 from app.execution.models.action_result import ActionResult
 from app.execution.models.result import ExecutionResult
+
 
 class ResponseFormatter:
     """
     Converts execution results into natural,
     human-friendly responses.
 
-    ```
     Supports:
-
     - Legacy string messages
     - Structured ActionResult objects
     - Project context responses
+    - Application launch responses
     """
 
     SUCCESS = "✓"
@@ -139,11 +140,50 @@ class ResponseFormatter:
                     f"'{app}'."
                 )
 
+            if action.error == "ambiguous_application":
+
+                candidates = action.payload.get(
+                    "candidates",
+                    [],
+                )
+
+                if not candidates:
+                    return (
+                        f"{self.INFO} "
+                        f"I found multiple applications "
+                        f"matching '{app}'. "
+                        f"Which one should I open?"
+                    )
+
+                options = ", ".join(candidates)
+
+                return (
+                    f"{self.INFO} "
+                    f"I found multiple applications "
+                    f"matching '{app}': {options}. "
+                    f"Which one should I open?"
+                )
+
             if action.error == "not_installed":
 
                 return (
                     f"{self.ERROR} "
                     f"{app.title()} is not installed."
+                )
+
+            if action.error == "launcher_not_found":
+
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't launch {app} because "
+                    f"gtk-launch is unavailable."
+                )
+
+            if action.error == "launch_timeout":
+
+                return (
+                    f"{self.ERROR} "
+                    f"Launching {app} timed out."
                 )
 
             if action.error:

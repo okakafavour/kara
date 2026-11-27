@@ -1,4 +1,7 @@
-from app.brain.rule_parser import RuleParser
+
+from rich.console import Console
+
+from app.brain.brain import Brain
 from app.context.context import ContextManager
 from app.context.resolver import ContextResolver
 from app.conversation.manager import ConversationManager
@@ -12,42 +15,25 @@ from app.session.manager import SessionManager
 from app.skills.manager import SkillManager
 
 
+console = Console()
+
+
 class KaraAssistant:
     """
     Kara's main entry point.
 
-    Coordinates:
-
-    - Rule Parser
-    - Context Resolver
-    - Planner
-    - Decision Engine
-    - Conversation Manager
-    - Execution Engine
-    - Session Manager
-    - Project Manager
-    - Project Context
-    - Skill Manager
-    - Response Formatter
+    Coordinates reasoning, capabilities, planning,
+    decisions, execution, and conversation state.
     """
 
     def __init__(self):
-
-        # -----------------------------
-        # Core Components
-        # -----------------------------
-
-        self.parser = RuleParser()
-        self.planner = Planner()
 
         # -----------------------------
         # State
         # -----------------------------
 
         self.context = ContextManager()
-
         self.session = SessionManager()
-
         self.conversation = ConversationManager()
 
         # -----------------------------
@@ -61,6 +47,22 @@ class KaraAssistant:
         )
 
         # -----------------------------
+        # Skills and Capabilities
+        # -----------------------------
+
+        self.skill_manager = SkillManager(
+            project_context=self.project_context
+        )
+
+        # -----------------------------
+        # Brain / Reasoning
+        # -----------------------------
+
+        self.brain = Brain(
+            capability_registry=self.skill_manager.registry
+        )
+
+        # -----------------------------
         # Context Resolver
         # -----------------------------
 
@@ -69,12 +71,10 @@ class KaraAssistant:
         )
 
         # -----------------------------
-        # Skills
+        # Planner
         # -----------------------------
 
-        self.skill_manager = SkillManager(
-            project_context=self.project_context
-        )
+        self.planner = Planner()
 
         # -----------------------------
         # Response Formatter
@@ -115,9 +115,7 @@ class KaraAssistant:
 
         if self.conversation.is_reply(command):
 
-            reply = self.conversation.resolve_reply(
-                command
-            )
+            reply = self.conversation.resolve_reply(command)
 
             if reply == "yes":
 
@@ -126,21 +124,18 @@ class KaraAssistant:
                 if plan is None:
                     return "There is nothing to continue."
 
-                results = self.execution_engine.execute(
-                    plan
-                )
+                results = self.execution_engine.execute(plan)
 
                 return self.formatter.format(results)
 
             if reply == "no":
-
                 return self.conversation.reject()
 
         # =============================================
-        # Parse Command
+        # Brain: Parse and Understand
         # =============================================
 
-        task = self.parser.parse(command)
+        task = self.brain.process(command)
 
         # =============================================
         # Unknown Command
@@ -149,8 +144,9 @@ class KaraAssistant:
         if task["intent"] == "unknown":
 
             return (
-                "Sorry, I don't understand "
-                "that yet."
+                "I don't understand that request yet, "
+                "or I don't currently have a capability "
+                "to perform it."
             )
 
         # =============================================
@@ -193,8 +189,48 @@ class KaraAssistant:
         # Execute
         # =============================================
 
-        results = self.execution_engine.execute(
-            plan
-        )
+        results = self.execution_engine.execute(plan)
 
         return self.formatter.format(results)
+
+    # =================================================
+    # Interactive Interface
+    # =================================================
+
+    def start(self):
+
+        console.print("\n[bold magenta]Kara is ready![/bold magenta]")
+        console.print("[dim]Type 'exit' or 'quit' to close Kara.[/dim]\n")
+
+        while True:
+
+            try:
+
+                command = input("kara > ").strip()
+
+                if not command:
+                    continue
+
+                if command.lower() in ("exit", "quit"):
+
+                    console.print("[yellow]Goodbye![/yellow]")
+                    break
+
+                response = self.process(command)
+
+                if response:
+                    console.print(
+                        f"\n[cyan]Kara:[/cyan] {response}\n"
+                    )
+
+            except KeyboardInterrupt:
+
+                console.print("\n[yellow]Kara stopped.[/yellow]")
+                break
+
+            except Exception as error:
+
+                console.print(
+                    f"\n[bold red]An error occurred:[/bold red] "
+                    f"{error}\n"
+                )

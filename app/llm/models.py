@@ -1,3 +1,4 @@
+
 from dataclasses import dataclass
 from typing import Any
 
@@ -6,6 +7,7 @@ from typing import Any
 class LLMRequest:
     prompt: str
     model: str = "qwen2.5:1.5b"
+    system_prompt: str | None = None
 
 
 @dataclass

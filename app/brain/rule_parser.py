@@ -221,16 +221,47 @@ class RuleParser:
         # OPEN APPLICATION
         # =========================================
 
-        if command.startswith("open "):
+        normalized = original.rstrip("?!., ").strip()
+        match_text = normalized.lower()
 
-            app = original[5:].strip()
+        # Remove common polite prefixes.
+        polite_prefixes = (
+            "could you please ",
+            "would you please ",
+            "can you please ",
+            "please ",
+            "could you ",
+            "would you ",
+            "can you ",
+        )
 
-            return {
-                "intent": "open_application",
-                "entities": {
-                    "application": app,
-                },
-            }
+        for polite_prefix in polite_prefixes:
+            if match_text.startswith(polite_prefix):
+                normalized = normalized[len(polite_prefix):].strip()
+                match_text = match_text[len(polite_prefix):].strip()
+                break
+
+        # Supported application actions.
+        application_actions = (
+            "open",
+            "launch",
+            "start",
+            "run",
+        )
+
+        for action in application_actions:
+            action_prefix = f"{action} "
+
+            if match_text.startswith(action_prefix):
+                app = normalized[len(action_prefix):].strip()
+
+                if app:
+                    return {
+                        "intent": "open_application",
+                        "entities": {
+                            "application": app,
+                        },
+                    }
 
         # =========================================
         # REMEMBER

@@ -1,3 +1,4 @@
+
 from ollama import Client
 
 from app.llm.models import LLMRequest, LLMResponse
@@ -21,19 +22,26 @@ class LLMClient:
         """
 
         try:
+            system_prompt = (
+                request.system_prompt
+                or PromptBuilder.SYSTEM_PROMPT
+            )
+
             response = self.client.chat(
                 model=request.model,
                 messages=[
                     {
                         "role": "system",
-                        "content": PromptBuilder.SYSTEM_PROMPT,
-                          
+                        "content": system_prompt,
                     },
                     {
                         "role": "user",
-                        "content": PromptBuilder.user_prompt(request.prompt),
+                        "content": PromptBuilder.user_prompt(
+                            request.prompt
+                        ),
                     },
                 ],
+                format="json",
             )
 
             return LLMResponse(

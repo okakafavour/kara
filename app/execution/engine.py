@@ -1,5 +1,6 @@
 from rich.console import Console
 
+from app.execution.models.action_result import ActionResult
 from app.execution.models.result import ExecutionResult
 
 console = Console()
@@ -32,11 +33,17 @@ class ExecutionEngine:
 
         for step in plan.steps:
 
-            console.log(f"[cyan]Executing:[/cyan] {step.intent}")
+            console.log(
+                f"[cyan]Executing:[/cyan] {step.intent}"
+            )
 
-            skill = self.skill_manager.find_skill(step.intent)
+            skill = self.skill_manager.find_skill(
+                step.intent
+            )
 
             if skill is None:
+
+                step.status = "failed"
 
                 results.append(
                     ExecutionResult(
@@ -50,7 +57,7 @@ class ExecutionEngine:
 
             try:
 
-                message = skill.execute(
+                result = skill.execute(
                     {
                         "intent": step.intent,
                         "entities": step.entities,
@@ -58,9 +65,29 @@ class ExecutionEngine:
                     }
                 )
 
-                # --------------------
-                # Update Session
-                # --------------------
+                # ---------------------------------
+                # Check structured skill result
+                # ---------------------------------
+
+                if isinstance(result, ActionResult):
+
+                    if not result.success:
+
+                        step.status = "failed"
+
+                        results.append(
+                            ExecutionResult(
+                                step=step,
+                                success=False,
+                                message=result,
+                            )
+                        )
+
+                        continue
+
+                # ---------------------------------
+                # Update session only after success
+                # ---------------------------------
 
                 self.update_session(step)
 
@@ -70,11 +97,11 @@ class ExecutionEngine:
                     ExecutionResult(
                         step=step,
                         success=True,
-                        message=message,
+                        message=result,
                     )
                 )
 
-            except Exception as e:
+            except Exception as error:
 
                 step.status = "failed"
 
@@ -82,13 +109,18 @@ class ExecutionEngine:
                     ExecutionResult(
                         step=step,
                         success=False,
-                        message=str(e),
+                        message=str(error),
                     )
                 )
 
-        # Mark plan complete if every step succeeded
-        if all(result.success for result in results):
-            plan.completed = True
+        # -----------------------------------------
+        # Mark plan complete
+        # -----------------------------------------
+
+        plan.completed = (
+            bool(results)
+            and all(result.success for result in results)
+        )
 
         return results
 
