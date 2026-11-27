@@ -1,3 +1,5 @@
+
+import re
 from rich.console import Console
 
 
@@ -13,6 +15,14 @@ class RuleParser:
 
     - intent
     - entities
+
+    Supported command categories:
+    - System status
+    - Workspace management
+    - Project management
+    - Desktop applications
+    - Website navigation
+    - Memory
     """
 
     def __init__(self):
@@ -22,8 +32,38 @@ class RuleParser:
 
     def parse(self, command: str) -> dict:
 
+        if not isinstance(command, str) or not command.strip():
+            return {
+                "intent": "unknown",
+                "entities": {},
+            }
+
         original = command.strip()
-        command = original.lower()
+        command = original.lower().strip()
+
+        # Remove trailing punctuation.
+        normalized = original.rstrip("?!., ").strip()
+        match_text = normalized.lower()
+
+        # =========================================
+        # REMOVE POLITE PREFIXES
+        # =========================================
+
+        polite_prefixes = (
+            "could you please ",
+            "would you please ",
+            "can you please ",
+            "could you ",
+            "would you ",
+            "can you ",
+            "please ",
+        )
+
+        for prefix in polite_prefixes:
+            if match_text.startswith(prefix):
+                normalized = normalized[len(prefix):].strip()
+                match_text = match_text[len(prefix):].strip()
+                break
 
         # =========================================
         # BATTERY STATUS
@@ -38,10 +78,7 @@ class RuleParser:
             "how much battery",
         ]
 
-        if any(
-            text in command
-            for text in battery_questions
-        ):
+        if any(text in match_text for text in battery_questions):
             return {
                 "intent": "battery_status",
                 "entities": {},
@@ -58,10 +95,7 @@ class RuleParser:
             "how much cpu",
         ]
 
-        if any(
-            text in command
-            for text in cpu_questions
-        ):
+        if any(text in match_text for text in cpu_questions):
             return {
                 "intent": "cpu_status",
                 "entities": {},
@@ -79,10 +113,7 @@ class RuleParser:
             "how much ram",
         ]
 
-        if any(
-            text in command
-            for text in memory_questions
-        ):
+        if any(text in match_text for text in memory_questions):
             return {
                 "intent": "memory_status",
                 "entities": {},
@@ -100,10 +131,7 @@ class RuleParser:
             "free space",
         ]
 
-        if any(
-            text in command
-            for text in disk_questions
-        ):
+        if any(text in match_text for text in disk_questions):
             return {
                 "intent": "disk_status",
                 "entities": {},
@@ -121,7 +149,7 @@ class RuleParser:
             "begin work",
         ]
 
-        if command in workspace_commands:
+        if match_text in workspace_commands:
             return {
                 "intent": "start_workspace",
                 "entities": {
@@ -132,19 +160,6 @@ class RuleParser:
         # =========================================
         # CURRENT PROJECT
         # =========================================
-        #
-        # Examples:
-        #
-        # what am i working on
-        # what am i currently working on
-        # what project am i working on
-        # which project am i working on
-        # what's my current project
-        # what is my current project
-        # current project
-        # active project
-        # what project am i on
-        #
 
         current_project_questions = [
             "what am i working on",
@@ -163,7 +178,7 @@ class RuleParser:
             "what am i working on right now",
         ]
 
-        if command in current_project_questions:
+        if match_text in current_project_questions:
             return {
                 "intent": "current_project",
                 "entities": {},
@@ -181,13 +196,29 @@ class RuleParser:
         ]
 
         for prefix in project_prefixes:
+            if match_text.startswith(prefix):
 
-            if command.startswith(prefix):
+                project = normalized[len(prefix):].strip()
 
-                project = original[
-                    len(prefix):
-                ].strip()
+                if project:
+                    return {
+                        "intent": "continue_project",
+                        "entities": {
+                            "project": project,
+                        },
+                    }
 
+        # =========================================
+        # OPEN PROJECT
+        # =========================================
+
+        if (
+            match_text.startswith("open ")
+            and match_text.endswith(" project")
+        ):
+            project = normalized[5:-8].strip()
+
+            if project:
                 return {
                     "intent": "continue_project",
                     "entities": {
@@ -195,64 +226,131 @@ class RuleParser:
                     },
                 }
 
-        # =========================================
-        # OPEN PROJECT
-        # =========================================
-        #
-        # Example:
-        #
-        # open Uber project
-        #
-
+        # General project commands.
         if (
-            command.startswith("open ")
-            and command.endswith(" project")
+            "project" in match_text
+            and any(
+                word in match_text
+                for word in ["open", "continue", "resume"]
+            )
         ):
-            project = original[5:-8].strip()
-
             return {
                 "intent": "continue_project",
+                "entities": {},
+            }
+
+        # =========================================
+        # OPEN WORKSPACE
+        # =========================================
+
+        if (
+            "workspace" in match_text
+            and any(
+                word in match_text
+                for word in ["open", "start", "continue"]
+            )
+        ):
+            return {
+                "intent": "start_workspace",
                 "entities": {
-                    "project": project,
+                    "workspace": "Backend Development",
                 },
             }
+
+        # =========================================
+        # WEBSITE SHORTCUTS
+        # =========================================
+
+        website_shortcuts = {
+            "youtube": "https://www.youtube.com",
+            "google": "https://www.google.com",
+            "github": "https://github.com",
+            "facebook": "https://www.facebook.com",
+            "instagram": "https://www.instagram.com",
+            "linkedin": "https://www.linkedin.com",
+            "reddit": "https://www.reddit.com",
+            "stackoverflow": "https://stackoverflow.com",
+            "stackoverflow.com": "https://stackoverflow.com",
+            "gmail": "https://mail.google.com",
+            "netlify": "https://www.netlify.com",
+            "vercel": "https://vercel.com",
+        }
+
+        # =========================================
+        # WEBSITE NAVIGATION
+        # =========================================
+
+        website_actions = (
+            "navigate to ",
+            "go to ",
+            "visit ",
+            "open ",
+        )
+
+        domain_pattern = (
+            r"^(?:https?://)?"
+            r"(?:www\.)?"
+            r"[a-z0-9-]+"
+            r"(?:\.[a-z0-9-]+)+"
+            r"(?::\d+)?"
+            r"(?:[/?#].*)?$"
+        )
+
+        for action in website_actions:
+
+            if match_text.startswith(action):
+
+                destination = normalized[len(action):].strip()
+
+                if not destination:
+                    break
+
+                destination_lower = destination.lower()
+
+                # Known website shortcuts.
+                if destination_lower in website_shortcuts:
+                    return {
+                        "intent": "browser_open",
+                        "entities": {
+                            "url": website_shortcuts[destination_lower],
+                        },
+                    }
+
+                # Full domain or URL.
+                if re.fullmatch(domain_pattern, destination_lower):
+
+                    url = destination
+
+                    if not url.startswith(("http://", "https://")):
+                        url = "https://" + url
+
+                    return {
+                        "intent": "browser_open",
+                        "entities": {
+                            "url": url,
+                        },
+                    }
+
+                # Do not classify arbitrary words as websites.
+                break
 
         # =========================================
         # OPEN APPLICATION
         # =========================================
 
-        normalized = original.rstrip("?!., ").strip()
-        match_text = normalized.lower()
-
-        # Remove common polite prefixes.
-        polite_prefixes = (
-            "could you please ",
-            "would you please ",
-            "can you please ",
-            "please ",
-            "could you ",
-            "would you ",
-            "can you ",
-        )
-
-        for polite_prefix in polite_prefixes:
-            if match_text.startswith(polite_prefix):
-                normalized = normalized[len(polite_prefix):].strip()
-                match_text = match_text[len(polite_prefix):].strip()
-                break
-
-        # Supported application actions.
         application_actions = (
-            "open",
-            "launch",
-            "start",
-            "run",
+            "open ",
+            "launch ",
+            "start ",
+            "run ",
         )
 
         for action in application_actions:
-            action_prefix = f"{action} "
+
+            action_prefix = f"{action}"
 
             if match_text.startswith(action_prefix):
+
                 app = normalized[len(action_prefix):].strip()
 
                 if app:
@@ -273,15 +371,9 @@ class RuleParser:
 
             if " is " in sentence:
 
-                key, value = sentence.split(
-                    " is ",
-                    1,
-                )
+                key, value = sentence.split(" is ", 1)
 
-                key = key.replace(
-                    "my",
-                    "",
-                ).strip()
+                key = key.replace("my", "").strip()
 
                 return {
                     "intent": "remember",
@@ -297,9 +389,7 @@ class RuleParser:
 
         if command.startswith("what is my "):
 
-            key = original[
-                len("what is my "):
-            ].strip()
+            key = original[len("what is my "):].strip()
 
             return {
                 "intent": "recall",
