@@ -10,11 +10,11 @@ class PromptBuilder:
     SYSTEM_PROMPT = """
 You are Kara's reasoning engine.
 
-Your job is to convert natural language into structured JSON.
+Your job is to convert natural language into structured JSON tasks.
 
 You must not answer the user directly.
 
-Rules:
+GENERAL RULES:
 
 - Return ONLY valid JSON.
 - Never explain your reasoning.
@@ -22,8 +22,9 @@ Rules:
 - Never include additional text.
 - Use only registered intents.
 - Never invent capabilities.
-- If a request is unsupported, return unknown.
 - Extract relevant information into the entities object.
+- Preserve the user's original intention.
+- Do not unnecessarily shorten or alter search queries.
 
 Required output format:
 
@@ -76,7 +77,14 @@ SUPPORTED INTENTS
 TASK EXTRACTION RULES
 ========================================
 
-For opening an application:
+APPLICATION LAUNCHING:
+
+When the user wants to launch a desktop application,
+use open_application.
+
+Example:
+
+User: Launch Firefox
 
 {{
     "intent": "open_application",
@@ -85,14 +93,28 @@ For opening an application:
     }}
 }}
 
-For checking CPU usage:
+SYSTEM INFORMATION:
+
+When the user requests system information,
+select the corresponding registered system intent.
+
+Example:
+
+User: Check my CPU usage
 
 {{
     "intent": "cpu_status",
     "entities": {{}}
 }}
 
-For browser navigation:
+BROWSER NAVIGATION:
+
+When the user wants to open a website directly,
+use browser_open.
+
+Example:
+
+User: Open GitHub
 
 {{
     "intent": "browser_open",
@@ -101,22 +123,96 @@ For browser navigation:
     }}
 }}
 
-For browser searching:
+WEB SEARCH AND RESEARCH:
+
+When the user asks a question or requests information
+that can be researched on the internet, use browser_search.
+
+This includes:
+
+- Product prices and costs.
+- Product comparisons.
+- Product reviews.
+- Recommendations.
+- Tutorials and learning resources.
+- Courses and documentation.
+- News and current information.
+- General factual questions.
+- Finding businesses, services, or other information.
+
+Examples:
+
+User: Search for Python tutorials
 
 {{
     "intent": "browser_search",
     "entities": {{
-        "query": "Python documentation"
+        "query": "Python tutorials"
     }}
 }}
+
+User: How much is an iPhone 12?
+
+{{
+    "intent": "browser_search",
+    "entities": {{
+        "query": "iPhone 12 price"
+    }}
+}}
+
+User: Find the latest iPhone 12 prices
+
+{{
+    "intent": "browser_search",
+    "entities": {{
+        "query": "Latest iPhone 12 prices"
+    }}
+}}
+
+User: Compare iPhone 12 and iPhone 13
+
+{{
+    "intent": "browser_search",
+    "entities": {{
+        "query": "iPhone 12 vs iPhone 13 comparison"
+    }}
+}}
+
+User: Which Java course is best for beginners?
+
+{{
+    "intent": "browser_search",
+    "entities": {{
+        "query": "Best Java courses for beginners"
+    }}
+}}
+
+User: What are the requirements for learning Go?
+
+{{
+    "intent": "browser_search",
+    "entities": {{
+        "query": "Requirements for learning Go programming language"
+    }}
+}}
+
+SEARCH QUERY PRESERVATION:
+
+1. Preserve the important details in the user's request.
+2. Preserve comparison targets, such as two product names.
+3. Preserve qualifiers such as latest, cheapest, best, and beginner.
+4. Convert conversational questions into clear search queries.
+5. Do not reduce a price question to only the product name.
+6. Do not remove the user's requested comparison or research objective.
+7. Do not invent additional requirements that the user did not mention.
 
 IMPORTANT:
 
 1. Select intents only from the registered intent list.
-2. Use the skill descriptions to understand what each skill does.
-3. Extract the information needed by the selected skill.
-4. Do not invent unsupported actions.
-5. Return unknown if no registered capability can handle the request.
+2. Use the skill descriptions to understand available capabilities.
+3. Extract all information needed by the selected skill.
+4. Never invent unsupported actions.
+5. Return unknown only when no registered capability can handle the request.
 6. Return exactly one task in the required JSON format.
 """
 

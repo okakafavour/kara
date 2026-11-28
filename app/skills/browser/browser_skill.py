@@ -29,8 +29,15 @@ class BrowserSkill(BaseSkill):
     @property
     def description(self) -> str:
         return (
-            "Opens websites and searches the web using "
-            "the system's default browser."
+            "Handles general web research and browser navigation. "
+            "Can search the internet for information, product prices, "
+            "product comparisons, reviews, recommendations, tutorials, "
+            "courses, explanations, current events, news, and answers "
+            "to factual questions. "
+            "Use browser_search whenever the user asks a question "
+            "that can be answered by finding information on the web. "
+            "Preserve the user's complete search intention in the query. "
+            "Can also open websites directly using browser_open."
         )
 
     @property
