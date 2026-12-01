@@ -13,12 +13,6 @@ console = Console()
 class SkillManager:
     """
     Automatically discovers and manages every Kara skill.
-
-    Project-aware skills receive the shared ProjectContext
-    so the active project remains consistent across Kara.
-
-    CapabilityRegistry provides a central source of truth
-    for registered skills and supported intents.
     """
 
     def __init__(
@@ -29,47 +23,28 @@ class SkillManager:
         self.skills = []
 
         self.load_skills()
-
-        # Build the central capability registry.
         self.registry = CapabilityRegistry(self.skills)
 
-    # -------------------------------------------------
-    # Load Skills
-    # -------------------------------------------------
-
     def load_skills(self):
-        """
-        Discover every installed skill.
-        """
-
         self.skills = PluginLoader.load(
             "app.skills",
             BaseSkill,
         )
 
-        # Inject shared project context.
         for skill in self.skills:
-
-            if (
-                self.project_context is not None
-                and skill.__class__.__name__ == "ProjectSkill"
-            ):
-                skill.context = self.project_context
+            if self.project_context is not None:
+                if skill.__class__.__name__ in {
+                    "ProjectSkill",
+                    "FileNavigationSkill",
+                }:
+                    skill.context = self.project_context
 
             console.log(
                 f"[green]Loaded Skill:[/green] "
                 f"{skill.name}"
             )
 
-    # -------------------------------------------------
-    # Execute
-    # -------------------------------------------------
-
     def execute(self, task: dict):
-        """
-        Find and execute the skill responsible for a task.
-        """
-
         skill = self.find_skill(
             task.get("intent", "")
         )
@@ -79,35 +54,11 @@ class SkillManager:
 
         return "I don't know how to do that yet."
 
-    # -------------------------------------------------
-    # Metadata
-    # -------------------------------------------------
-
     def metadata(self):
-        """
-        Return metadata for all registered skills.
-        """
-
         return self.registry.get_capabilities()
 
-    # -------------------------------------------------
-    # Supported Intents
-    # -------------------------------------------------
-
     def intents(self):
-        """
-        Return all registered intents.
-        """
-
         return self.registry.get_intents()
 
-    # -------------------------------------------------
-    # Find Skill
-    # -------------------------------------------------
-
     def find_skill(self, intent: str):
-        """
-        Resolve an intent to its registered skill.
-        """
-
         return self.registry.find_skill(intent)

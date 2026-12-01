@@ -229,7 +229,128 @@ class ResponseFormatter:
                 f"{self.ERROR} "
                 f"Couldn't open {url}."
             )
+        # =================================================
+        # OPEN PROJECT
+        # =================================================
 
+        elif action.action == "open_project":
+
+            if not action.success:
+                return (
+                    f"{self.ERROR} "
+                    + action.payload.get(
+                        "message",
+                        "Couldn't open the project.",
+                    )
+                )
+
+            project = action.payload.get("project", "project")
+            editor = action.payload.get(
+                "editor",
+                "editor",
+            )
+            path = action.payload.get("path", "")
+
+            return (
+                f"{self.SUCCESS} "
+                f"Opened {project} in {editor}.\n"
+                f"Path: {path}"
+            )
+
+        
+        # =================================================
+        # OPEN FILE
+        # =================================================
+
+        elif action.action == "open_file":
+
+            filename = action.payload.get("file", "file")
+
+            if action.success:
+                return (
+                    f"{self.SUCCESS} "
+                    f"Opened {filename}."
+                )
+
+            if action.error == "project_not_found":
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't find the registered project "
+                    f"'{action.payload.get('project')}'."
+                )
+
+            if action.error == "file_not_found":
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't find {filename} "
+                    f"at the requested location."
+                )
+
+            return (
+                f"{self.ERROR} "
+                f"Couldn't open {filename}: "
+                f"{action.error or 'unknown error'}."
+            )
+
+        # =================================================
+        # OPEN FOLDER
+        # =================================================
+
+        elif action.action == "open_folder":
+
+            folder = action.payload.get(
+                "folder",
+                action.payload.get("path", "folder"),
+            )
+
+            if action.success:
+                return (
+                    f"{self.SUCCESS} "
+                    f"Opened folder: {folder}."
+                )
+
+            if action.error == "folder_not_found":
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't find the folder: {folder}."
+                )
+
+            return (
+                f"{self.ERROR} "
+                f"Couldn't open folder: "
+                f"{action.error or 'unknown error'}."
+            )
+
+        # =================================================
+        # FIND FILE
+        # =================================================
+
+        elif action.action == "find_file":
+
+            filename = action.payload.get("file", "file")
+            matches = action.payload.get("matches", [])
+
+            if not matches:
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't find {filename} "
+                    f"in the locations I searched."
+                )
+
+            lines = [
+                f"{self.SUCCESS} Found {filename}:"
+            ]
+
+            for match in matches:
+                lines.append(f"- {match}")
+
+            if action.payload.get("search_limit_reached"):
+                lines.append(
+                    "Search limit reached; there may be more results."
+                )
+
+            return "\n".join(lines)
+   
         # =================================================
         # CONTINUE PROJECT
         # =================================================
@@ -590,9 +711,6 @@ class ResponseFormatter:
 
                 lines.append(f"- {description}")
 
-                # ---------------------------------------------
-        # Sources
-        # ---------------------------------------------
 
         # ---------------------------------------------
         # Sources

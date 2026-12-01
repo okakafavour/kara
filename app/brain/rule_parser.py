@@ -198,7 +198,7 @@ class RuleParser:
             }
 
 
-                # =========================================
+        # =========================================
         # OPEN PROJECT IN EDITOR
         # =========================================
 
@@ -319,6 +319,109 @@ class RuleParser:
                 "intent": "start_workspace",
                 "entities": {
                     "workspace": "Backend Development",
+                },
+            }
+
+
+
+        # =========================================
+        # FILE AND FOLDER NAVIGATION
+        # =========================================
+
+        # Find a file.
+        find_match = re.fullmatch(
+            r"find\s+(?:file\s+)?(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if find_match:
+            filename = find_match.group(1).strip().strip("\"'")
+
+            return {
+                "intent": "find_file",
+                "entities": {
+                    "file": filename,
+                },
+            }
+
+        # Open a folder: "open my Downloads folder".
+        folder_match = re.fullmatch(
+            r"open\s+(?:my\s+)?(.+?)\s+folder",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if folder_match:
+            return {
+                "intent": "open_folder",
+                "entities": {
+                    "folder": folder_match.group(1).strip(),
+                },
+            }
+
+        # Open a folder: "open folder Downloads".
+        folder_match = re.fullmatch(
+            r"open\s+folder\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if folder_match:
+            return {
+                "intent": "open_folder",
+                "entities": {
+                    "folder": folder_match.group(1).strip(),
+                },
+            }
+
+        # Open a file inside a registered project.
+        project_file_match = re.fullmatch(
+            r"open\s+(?:file\s+)?(.+?)\s+in\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if project_file_match:
+            filename = project_file_match.group(1).strip().strip("\"'")
+            project = project_file_match.group(2).strip()
+
+            if re.search(r"\.[A-Za-z0-9][A-Za-z0-9._-]*$", filename):
+                return {
+                    "intent": "open_file",
+                    "entities": {
+                        "file": filename,
+                        "project": project,
+                    },
+                }
+
+        # Open a file by its filename.
+        file_match = re.fullmatch(
+            r"open\s+file\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if file_match:
+            return {
+                "intent": "open_file",
+                "entities": {
+                    "file": file_match.group(1).strip().strip("\"'"),
+                },
+            }
+
+        # Also recognise "open README.md".
+        file_match = re.fullmatch(
+            r"open\s+(.+\.[A-Za-z0-9][A-Za-z0-9._-]*)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if file_match:
+            return {
+                "intent": "open_file",
+                "entities": {
+                    "file": file_match.group(1).strip().strip("\"'"),
                 },
             }
 
