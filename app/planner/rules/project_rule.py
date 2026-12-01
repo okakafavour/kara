@@ -12,6 +12,7 @@ class ProjectRule(BasePlanningRule):
     def intents(self) -> list[str]:
 
         return [
+            "open_project",
             "continue_project",
             "current_project",
             "project_next_task",
@@ -27,6 +28,27 @@ class ProjectRule(BasePlanningRule):
             "entities",
             {},
         )
+
+        # -----------------------------------------
+        # Open Project in Editor
+        # -----------------------------------------
+
+        if intent == "open_project":
+
+            project = entities.get(
+                "project",
+                "",
+            )
+
+            return ExecutionPlan(
+                goal=f"Open {project} in editor",
+                steps=[
+                    Step(
+                        intent="open_project",
+                        entities=entities,
+                    )
+                ],
+            )
 
         # -----------------------------------------
         # Continue / Switch Project

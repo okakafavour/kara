@@ -1,3 +1,7 @@
+import shutil
+import subprocess
+from pathlib import Path
+
 from app.execution.models.action_result import ActionResult
 from app.projects.context import ProjectContext
 from app.projects.manager import ProjectManager
@@ -38,8 +42,9 @@ class ProjectSkill(BaseSkill):
     @property
     def description(self) -> str:
         return (
-            "Manages projects and tracks the "
-            "currently active project."
+            "Manages projects, opens project folders "
+            "in code editors, and tracks the currently "
+            "active project."
         )
 
     @property
@@ -47,6 +52,7 @@ class ProjectSkill(BaseSkill):
         return [
             "continue_project",
             "current_project",
+            "open_project",
         ]
 
     # =================================================
@@ -74,6 +80,154 @@ class ProjectSkill(BaseSkill):
         entities = task.get("entities", {})
 
         # =============================================
+        # Open Project in Editor
+        # =============================================
+
+        if intent == "open_project":
+
+            project_name = entities.get("project")
+            editor = entities.get("editor", "code")
+
+            if not project_name:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": "No project was specified."
+                    },
+                    error="missing_project",
+                )
+
+            # Use the shared project registry.
+            project = self.context.manager.get(
+                project_name
+            )
+
+            if project is None:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            f"Project '{project_name}' "
+                            "was not found."
+                        )
+                    },
+                    error="project_not_found",
+                )
+
+            if not project.path:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            f"No directory is registered "
+                            f"for '{project.name}'."
+                        )
+                    },
+                    error="missing_project_path",
+                )
+
+            project_path = (
+                Path(project.path).expanduser().resolve()
+            )
+
+            if not project_path.is_dir():
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            "The project directory does not "
+                            f"exist: {project_path}"
+                        )
+                    },
+                    error="project_directory_missing",
+                )
+
+            # Supported editor aliases.
+            editor_aliases = {
+                "code": "code",
+                "vs code": "code",
+                "visual studio code": "code",
+            }
+
+            editor_executable = editor_aliases.get(
+                editor.strip().lower()
+            )
+
+            if not editor_executable:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            f"Editor '{editor}' "
+                            "is not supported yet."
+                        )
+                    },
+                    error="unsupported_editor",
+                )
+
+            executable_path = shutil.which(
+                editor_executable
+            )
+
+            if not executable_path:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            f"{editor} is not installed "
+                            "or could not be found."
+                        )
+                    },
+                    error="editor_not_found",
+                )
+
+            try:
+                subprocess.Popen(
+                    [
+                        executable_path,
+                        str(project_path),
+                    ],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+
+            except OSError as exc:
+                return ActionResult(
+                    action="open_project",
+                    success=False,
+                    payload={
+                        "message": (
+                            f"Could not launch {editor}: {exc}"
+                        )
+                    },
+                    error="launch_failed",
+                )
+
+            # Set the project as active after launching.
+            self.context.set_current(project.name)
+
+            return ActionResult(
+                action="open_project",
+                success=True,
+                payload={
+                    "project": project.name,
+                    "path": str(project_path),
+                    "editor": "Visual Studio Code",
+                    "message": (
+                        f"Opened {project.name} "
+                        "in Visual Studio Code."
+                    ),
+                },
+            )
+
+        # =============================================
         # Continue / Switch Project
         # =============================================
 
@@ -82,7 +236,6 @@ class ProjectSkill(BaseSkill):
             project_name = entities.get("project")
 
             if not project_name:
-
                 return ActionResult(
                     action="continue_project",
                     success=False,
@@ -99,7 +252,6 @@ class ProjectSkill(BaseSkill):
             )
 
             if project is None:
-
                 return ActionResult(
                     action="continue_project",
                     success=False,
@@ -128,7 +280,6 @@ class ProjectSkill(BaseSkill):
             project = self.context.get_current()
 
             if project is None:
-
                 return ActionResult(
                     action="current_project",
                     success=False,
@@ -186,4 +337,3 @@ class ProjectSkill(BaseSkill):
             "next_task": project.next_task,
             "notes": project.notes,
         }
-

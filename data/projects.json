@@ -30,5 +30,20 @@
         "notes": [
             "Use Redis for session caching."
         ]
+    },
+    {
+        "name": "OrderDesk",
+        "description": "",
+        "path": "/home/favour/orderdesk",
+        "github": "https://github.com/okakafavour/orderdesk",
+        "backend": "Go (Gin)",
+        "frontend": "",
+        "database": "PostgreSQL",
+        "workspace": "",
+        "branch": "main",
+        "status": "active",
+        "last_task": "",
+        "next_task": "",
+        "notes": []
     }
 ]

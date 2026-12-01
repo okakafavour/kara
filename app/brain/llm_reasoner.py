@@ -32,7 +32,7 @@ class LLMReasoner:
         )
 
         response = self.manager.ask(
-            command,
+            PromptBuilder.user_prompt(command),
             system_prompt=system_prompt,
         )
 

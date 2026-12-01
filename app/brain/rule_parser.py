@@ -64,6 +64,46 @@ class RuleParser:
                 normalized = normalized[len(prefix):].strip()
                 match_text = match_text[len(prefix):].strip()
                 break
+        
+        
+        # =========================================
+        # RESEARCH
+        # =========================================
+
+        research_prefixes = (
+            "research ",
+            "investigate ",
+            "find out ",
+            "look into ",
+        )
+
+        for prefix in research_prefixes:
+
+            if match_text.startswith(prefix):
+
+                query = original
+
+                if query:
+                    return {
+                        "intent": "research_search",
+                        "entities": {
+                            "query": query,
+                        },
+                    }
+
+        # Explicit comparison research.
+        if match_text.startswith("compare "):
+
+            query = normalized[len("compare "):].strip()
+
+            if query:
+                return {
+                    "intent": "research_search",
+                    "entities": {
+                        "query": normalized,
+                    },
+                }
+
 
         # =========================================
         # BATTERY STATUS
@@ -157,6 +197,30 @@ class RuleParser:
                 },
             }
 
+
+                # =========================================
+        # OPEN PROJECT IN EDITOR
+        # =========================================
+
+        open_project_match = re.fullmatch(
+            r"open\s+(?:my\s+)?(.+?)\s+project"
+            r"(?:\s+in\s+(.+))?",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if open_project_match:
+            project = open_project_match.group(1).strip()
+            editor = open_project_match.group(2)
+
+            return {
+                "intent": "open_project",
+                "entities": {
+                    "project": project,
+                    "editor": editor.strip() if editor else "code",
+                },
+            }
+
         # =========================================
         # CURRENT PROJECT
         # =========================================
@@ -183,6 +247,7 @@ class RuleParser:
                 "intent": "current_project",
                 "entities": {},
             }
+            
 
         # =========================================
         # PROJECT COMMANDS

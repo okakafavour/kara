@@ -370,6 +370,14 @@ class ResponseFormatter:
                 f"({percent}%)."
             )
 
+                # =================================================
+        # RESEARCH
+        # =================================================
+
+        elif action.action == "research_search":
+
+            return self._format_research(action)
+
         # =================================================
         # UNKNOWN ACTION
         # =================================================
@@ -497,3 +505,129 @@ class ResponseFormatter:
                 )
 
         return "\n".join(lines)
+
+        # =================================================
+    # Format Research
+    # =================================================
+
+    def _format_research(
+        self,
+        action: ActionResult,
+    ) -> str:
+
+        payload = action.payload
+
+        if not action.success:
+
+            return (
+                f"{self.ERROR} "
+                + payload.get(
+                    "message",
+                    "Research could not be completed.",
+                )
+            )
+
+        lines = []
+
+        # ---------------------------------------------
+        # Main Answer
+        # ---------------------------------------------
+
+        answer = payload.get("answer")
+
+        if answer:
+            lines.append(answer)
+
+        # ---------------------------------------------
+        # Key Points
+        # ---------------------------------------------
+
+        key_points = payload.get("key_points", [])
+
+        if key_points:
+
+            lines.append("")
+            lines.append("Key points:")
+
+            for point in key_points:
+                lines.append(f"- {point}")
+
+        # ---------------------------------------------
+        # Caveats
+        # ---------------------------------------------
+
+        caveats = payload.get("caveats", [])
+
+        if caveats:
+
+            lines.append("")
+            lines.append("Caveats:")
+
+            for caveat in caveats:
+                lines.append(f"- {caveat}")
+
+        # ---------------------------------------------
+        # Conflicting Information
+        # ---------------------------------------------
+
+        conflicts = payload.get("conflicts", [])
+
+        if conflicts:
+
+            lines.append("")
+            lines.append("Conflicting information:")
+
+            for conflict in conflicts:
+
+                if isinstance(conflict, dict):
+                    description = (
+                        conflict.get("message")
+                        or conflict.get("description")
+                        or str(conflict)
+                    )
+                else:
+                    description = str(conflict)
+
+                lines.append(f"- {description}")
+
+                # ---------------------------------------------
+        # Sources
+        # ---------------------------------------------
+
+        # ---------------------------------------------
+        # Sources
+        # ---------------------------------------------
+
+        sources = payload.get("sources", [])
+
+        if sources:
+
+            lines.append("")
+            lines.append("Sources:")
+
+            for source in sources:
+
+                title = source.get("title", "Untitled source")
+                url = source.get("url", "")
+
+                lines.append(
+                    f"- {title}: {url}"
+                    if url
+                    else f"- {title}"
+                )
+
+        # ---------------------------------------------
+        # Warnings
+        # ---------------------------------------------
+
+        warnings = payload.get("warnings", [])
+
+        if warnings:
+
+            lines.append("")
+            lines.append("Warnings:")
+
+            for warning in warnings:
+                lines.append(f"- {warning}")
+
+        return "\n".join(lines) or "Research completed."

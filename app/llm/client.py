@@ -18,7 +18,7 @@ class LLMClient:
 
     def generate(self, request: LLMRequest) -> LLMResponse:
         """
-        Send a prompt to the configured Ollama model.
+        Send a prompt directly to the configured Ollama model.
         """
 
         try:
@@ -36,9 +36,7 @@ class LLMClient:
                     },
                     {
                         "role": "user",
-                        "content": PromptBuilder.user_prompt(
-                            request.prompt
-                        ),
+                        "content": request.prompt,
                     },
                 ],
                 format="json",
