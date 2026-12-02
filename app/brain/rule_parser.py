@@ -104,6 +104,30 @@ class RuleParser:
                     },
                 }
 
+                # =========================================
+        # SYSTEM DIAGNOSIS
+        # =========================================
+
+        diagnosis_questions = [
+            "diagnose my laptop",
+            "diagnose my system",
+            "system diagnosis",
+            "system health",
+            "check my system health",
+            "check system health",
+            "what is wrong with my laptop",
+            "what is wrong with my system",
+            "analyze my system",
+            "analyze my laptop",
+            "analyze system health",
+            "check my laptop health",
+        ]
+
+        if any(text in match_text for text in diagnosis_questions):
+            return {
+                "intent": "system_diagnosis",
+                "entities": {},
+            }
 
         # =========================================
         # BATTERY STATUS
@@ -121,6 +145,69 @@ class RuleParser:
         if any(text in match_text for text in battery_questions):
             return {
                 "intent": "battery_status",
+                "entities": {},
+            }
+
+
+        # =========================================
+        # TEMPERATURE STATUS
+        # =========================================
+
+        temperature_questions = [
+            "cpu temperature",
+            "processor temperature",
+            "laptop temperature",
+            "system temperature",
+            "hardware temperature",
+            "temperature status",
+            "check temperature",
+            "show temperature",
+        ]
+
+        if any(text in match_text for text in temperature_questions):
+            return {
+                "intent": "temperature_status",
+                "entities": {},
+            }
+
+        # =========================================
+        # SWAP STATUS
+        # =========================================
+
+        swap_questions = [
+            "swap usage",
+            "swap memory",
+            "memory swap",
+            "check swap",
+            "show swap",
+        ]
+
+        if any(text in match_text for text in swap_questions):
+            return {
+                "intent": "swap_status",
+                "entities": {},
+            }
+
+        # =========================================
+        # PROCESS STATUS
+        # =========================================
+
+        process_questions = [
+            "top cpu processes",
+            "top memory processes",
+            "resource heavy processes",
+            "processes using the most ram",
+            "processes are using the most ram",
+            "processes using the most memory",
+            "cpu consuming processes",
+            "memory consuming processes",
+            "running processes",
+            "process status",
+        ]
+
+        if any(text in match_text for text in process_questions):
+            return {
+                "intent": "process_status",
                 "entities": {},
             }
 

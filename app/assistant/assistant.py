@@ -1,6 +1,14 @@
 
 from rich.console import Console
 
+from app.monitoring.alert_manager import AlertManager
+from app.monitoring.alert_dispatcher import AlertDispatcher
+from app.monitoring.health_evaluator import HealthEvaluator
+from app.monitoring.system_monitor import SystemMonitor
+from app.notifications.desktop_notifier import DesktopNotifier
+from app.speech.voice_alerter import VoiceAlerter
+from app.skills.system.system_info import SystemInfo
+
 from app.brain.brain import Brain
 from app.context.context import ContextManager
 from app.context.resolver import ContextResolver
@@ -96,6 +104,20 @@ class KaraAssistant:
             skill_manager=self.skill_manager,
             context=self.context,
             session=self.session,
+        )
+
+        # -----------------------------
+        # Proactive System Monitoring
+        # -----------------------------
+
+        self.system_monitor = SystemMonitor(
+            system_info=SystemInfo(),
+            evaluator=HealthEvaluator(),
+            alert_manager=AlertManager(),
+            dispatcher=AlertDispatcher(
+                desktop_notifier=DesktopNotifier(),
+                voice_alerter=VoiceAlerter(),
+            ),
         )
 
     # =================================================
@@ -199,38 +221,40 @@ class KaraAssistant:
 
     def start(self):
 
-        console.print("\n[bold magenta]Kara is ready![/bold magenta]")
-        console.print("[dim]Type 'exit' or 'quit' to close Kara.[/dim]\n")
+        try:
+            self.system_monitor.start()
 
-        while True:
+            console.print("\n[bold magenta]Kara is ready![/bold magenta]")
+            console.print("[dim]Type 'exit' or 'quit' to close Kara.[/dim]\n")
 
-            try:
+            while True:
 
-                command = input("kara > ").strip()
+                try:
+                    command = input("kara > ").strip()
 
-                if not command:
-                    continue
+                    if not command:
+                        continue
 
-                if command.lower() in ("exit", "quit"):
+                    if command.lower() in ("exit", "quit"):
+                        console.print("[yellow]Goodbye![/yellow]")
+                        break
 
-                    console.print("[yellow]Goodbye![/yellow]")
+                    response = self.process(command)
+
+                    if response:
+                        console.print(
+                            f"\n[cyan]Kara:[/cyan] {response}\n"
+                        )
+
+                except KeyboardInterrupt:
+                    console.print("\n[yellow]Kara stopped.[/yellow]")
                     break
 
-                response = self.process(command)
-
-                if response:
+                except Exception as error:
                     console.print(
-                        f"\n[cyan]Kara:[/cyan] {response}\n"
+                        f"\n[bold red]An error occurred:[/bold red] "
+                        f"{error}\n"
                     )
 
-            except KeyboardInterrupt:
-
-                console.print("\n[yellow]Kara stopped.[/yellow]")
-                break
-
-            except Exception as error:
-
-                console.print(
-                    f"\n[bold red]An error occurred:[/bold red] "
-                    f"{error}\n"
-                )
+        finally:
+            self.system_monitor.stop()

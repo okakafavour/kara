@@ -44,28 +44,18 @@ class ResponseFormatter:
                 self._format_result(result)
             )
 
-        # ---------------------------------------------
-        # Summary
-        # ---------------------------------------------
-
         if len(results) > 1:
 
             summary = []
 
             if success:
-                summary.append(
-                    f"{success} completed"
-                )
+                summary.append(f"{success} completed")
 
             if failed:
-                summary.append(
-                    f"{failed} failed"
-                )
+                summary.append(f"{failed} failed")
 
             if summary:
-
                 lines.append("")
-
                 lines.append(
                     f"{self.INFO} Summary: "
                     f"{', '.join(summary)}"
@@ -84,26 +74,13 @@ class ResponseFormatter:
 
         message = result.message
 
-        # ---------------------------------------------
-        # Structured ActionResult
-        # ---------------------------------------------
-
         if isinstance(message, ActionResult):
-
             return self._format_action(message)
 
-        # ---------------------------------------------
-        # Legacy String
-        # ---------------------------------------------
-
         if result.success:
-
             return str(message)
 
-        return (
-            f"{self.ERROR} "
-            f"{message}"
-        )
+        return f"{self.ERROR} {message}"
 
     # =================================================
     # Format ActionResult
@@ -126,18 +103,12 @@ class ResponseFormatter:
             )
 
             if action.success:
-
-                return (
-                    f"{self.SUCCESS} "
-                    f"Opened {app}."
-                )
+                return f"{self.SUCCESS} Opened {app}."
 
             if action.error == "unknown_application":
-
                 return (
                     f"{self.ERROR} "
-                    f"I don't know how to open "
-                    f"'{app}'."
+                    f"I don't know how to open '{app}'."
                 )
 
             if action.error == "ambiguous_application":
@@ -165,14 +136,9 @@ class ResponseFormatter:
                 )
 
             if action.error == "not_installed":
-
-                return (
-                    f"{self.ERROR} "
-                    f"{app.title()} is not installed."
-                )
+                return f"{self.ERROR} {app.title()} is not installed."
 
             if action.error == "launcher_not_found":
-
                 return (
                     f"{self.ERROR} "
                     f"I couldn't launch {app} because "
@@ -180,24 +146,15 @@ class ResponseFormatter:
                 )
 
             if action.error == "launch_timeout":
-
-                return (
-                    f"{self.ERROR} "
-                    f"Launching {app} timed out."
-                )
+                return f"{self.ERROR} Launching {app} timed out."
 
             if action.error:
-
                 return (
                     f"{self.ERROR} "
-                    f"Failed to open {app}: "
-                    f"{action.error}"
+                    f"Failed to open {app}: {action.error}"
                 )
 
-            return (
-                f"{self.ERROR} "
-                f"Couldn't open {app}."
-            )
+            return f"{self.ERROR} Couldn't open {app}."
 
         # =================================================
         # BROWSER OPEN
@@ -205,30 +162,19 @@ class ResponseFormatter:
 
         elif action.action == "browser_open":
 
-            url = action.payload.get(
-                "url",
-                "",
-            )
+            url = action.payload.get("url", "")
 
             if action.success:
-
-                return (
-                    f"{self.SUCCESS} "
-                    f"Opened {url}."
-                )
+                return f"{self.SUCCESS} Opened {url}."
 
             if action.error:
-
                 return (
                     f"{self.ERROR} "
-                    f"Couldn't open {url}: "
-                    f"{action.error}"
+                    f"Couldn't open {url}: {action.error}"
                 )
 
-            return (
-                f"{self.ERROR} "
-                f"Couldn't open {url}."
-            )
+            return f"{self.ERROR} Couldn't open {url}."
+
         # =================================================
         # OPEN PROJECT
         # =================================================
@@ -245,10 +191,7 @@ class ResponseFormatter:
                 )
 
             project = action.payload.get("project", "project")
-            editor = action.payload.get(
-                "editor",
-                "editor",
-            )
+            editor = action.payload.get("editor", "editor")
             path = action.payload.get("path", "")
 
             return (
@@ -257,7 +200,6 @@ class ResponseFormatter:
                 f"Path: {path}"
             )
 
-        
         # =================================================
         # OPEN FILE
         # =================================================
@@ -267,10 +209,7 @@ class ResponseFormatter:
             filename = action.payload.get("file", "file")
 
             if action.success:
-                return (
-                    f"{self.SUCCESS} "
-                    f"Opened {filename}."
-                )
+                return f"{self.SUCCESS} Opened {filename}."
 
             if action.error == "project_not_found":
                 return (
@@ -304,10 +243,7 @@ class ResponseFormatter:
             )
 
             if action.success:
-                return (
-                    f"{self.SUCCESS} "
-                    f"Opened folder: {folder}."
-                )
+                return f"{self.SUCCESS} Opened folder: {folder}."
 
             if action.error == "folder_not_found":
                 return (
@@ -350,7 +286,7 @@ class ResponseFormatter:
                 )
 
             return "\n".join(lines)
-   
+
         # =================================================
         # CONTINUE PROJECT
         # =================================================
@@ -358,7 +294,6 @@ class ResponseFormatter:
         elif action.action == "continue_project":
 
             if not action.success:
-
                 return (
                     f"{self.ERROR} "
                     + action.payload.get(
@@ -383,7 +318,6 @@ class ResponseFormatter:
         elif action.action == "current_project":
 
             if not action.success:
-
                 return (
                     f"{self.ERROR} "
                     + action.payload.get(
@@ -408,23 +342,28 @@ class ResponseFormatter:
 
         elif action.action == "battery_status":
 
-            level = action.payload.get(
-                "level"
-            )
+            if not action.success:
+
+                if action.error == "battery_unavailable":
+                    return (
+                        f"{self.INFO} "
+                        "Battery information is unavailable."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    "Could not retrieve battery information."
+                )
+
+            level = action.payload.get("level")
 
             charging = (
                 "charging"
-                if action.payload.get(
-                    "charging",
-                    False,
-                )
+                if action.payload.get("charging", False)
                 else "not charging"
             )
 
-            return (
-                f"Battery is {level}% "
-                f"and is {charging}."
-            )
+            return f"Battery is {level}% and is {charging}."
 
         # =================================================
         # CPU
@@ -432,14 +371,9 @@ class ResponseFormatter:
 
         elif action.action == "cpu_status":
 
-            usage = action.payload.get(
-                "usage"
-            )
+            usage = action.payload.get("usage")
 
-            return (
-                f"CPU usage is "
-                f"{usage}%."
-            )
+            return f"CPU usage is {usage}%."
 
         # =================================================
         # MEMORY
@@ -447,23 +381,13 @@ class ResponseFormatter:
 
         elif action.action == "memory_status":
 
-            used = action.payload.get(
-                "used"
-            )
-
-            total = action.payload.get(
-                "total"
-            )
-
-            percent = action.payload.get(
-                "percent"
-            )
+            used = action.payload.get("used")
+            total = action.payload.get("total")
+            percent = action.payload.get("percent")
 
             return (
                 f"Memory usage is "
-                f"{used} GB of "
-                f"{total} GB "
-                f"({percent}%)."
+                f"{used} GB of {total} GB ({percent}%)."
             )
 
         # =================================================
@@ -472,26 +396,329 @@ class ResponseFormatter:
 
         elif action.action == "disk_status":
 
-            used = action.payload.get(
-                "used"
-            )
-
-            total = action.payload.get(
-                "total"
-            )
-
-            percent = action.payload.get(
-                "percent"
-            )
+            used = action.payload.get("used")
+            total = action.payload.get("total")
+            percent = action.payload.get("percent")
 
             return (
                 f"Disk usage is "
-                f"{used} GB of "
-                f"{total} GB "
-                f"({percent}%)."
+                f"{used} GB of {total} GB ({percent}%)."
             )
 
-                # =================================================
+        # =================================================
+        # TEMPERATURE
+        # =================================================
+
+        elif action.action == "temperature_status":
+
+            if not action.success:
+
+                if action.error == "temperature_unavailable":
+                    return (
+                        f"{self.INFO} "
+                        "Temperature information is unavailable."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    "Could not retrieve temperature information."
+                )
+
+            sensors = action.payload.get("sensors", [])
+
+            if not sensors:
+                return (
+                    f"{self.INFO} "
+                    "No temperature sensors were detected."
+                )
+
+            lines = ["System temperatures:"]
+
+            for sensor in sensors:
+
+                label = sensor.get("label", "Unnamed")
+                temperature = sensor.get("temperature")
+
+                lines.append(
+                    f"{self.INFO} {label}: {temperature}°C"
+                )
+
+            return "\n".join(lines)
+
+        # =================================================
+        # SWAP MEMORY
+        # =================================================
+
+        elif action.action == "swap_status":
+
+            if not action.success:
+                return (
+                    f"{self.ERROR} "
+                    "Could not retrieve swap memory information."
+                )
+
+            used = action.payload.get("used")
+            total = action.payload.get("total")
+            percent = action.payload.get("percent")
+
+            return (
+                f"Swap memory usage is "
+                f"{used} GB of {total} GB ({percent}%)."
+            )
+
+        # =================================================
+        # PROCESSES
+        # =================================================
+
+        elif action.action == "process_status":
+
+            if not action.success:
+                return (
+                    f"{self.ERROR} "
+                    "Could not retrieve process information."
+                )
+
+            top_cpu = action.payload.get("top_cpu", [])
+            top_memory = action.payload.get("top_memory", [])
+
+            lines = ["Top resource-consuming processes:"]
+
+            lines.append("CPU usage:")
+
+            if top_cpu:
+                for process in top_cpu:
+                    lines.append(
+                        f"{self.INFO} {process.get('name')} "
+                        f"(PID {process.get('pid')}): "
+                        f"{process.get('cpu_percent')}% CPU"
+                    )
+            else:
+                lines.append(
+                    f"{self.INFO} No process data available."
+                )
+
+            lines.append("Memory usage:")
+
+            if top_memory:
+                for process in top_memory:
+                    lines.append(
+                        f"{self.INFO} {process.get('name')} "
+                        f"(PID {process.get('pid')}): "
+                        f"{process.get('memory_percent')}% memory"
+                    )
+            else:
+                lines.append(
+                    f"{self.INFO} No process data available."
+                )
+
+            return "\n".join(lines)
+
+        # =================================================
+        # SYSTEM DIAGNOSIS
+        # =================================================
+
+        elif action.action == "system_diagnosis":
+
+            if not action.success:
+                return (
+                    f"{self.ERROR} "
+                    "Could not diagnose system health."
+                )
+
+            payload = action.payload
+
+            status = payload.get("status", "unknown")
+            findings = payload.get("findings", [])
+
+            unavailable_metrics = payload.get(
+                "unavailable_metrics",
+                [],
+            )
+
+            resource_consumers = payload.get(
+                "resource_consumers",
+                {},
+            )
+
+            if status == "critical":
+                lines = [
+                    f"{self.ERROR} SYSTEM DIAGNOSIS: CRITICAL"
+                ]
+
+            elif status == "warning":
+                lines = [
+                    f"{self.INFO} SYSTEM DIAGNOSIS: WARNING"
+                ]
+
+            elif status == "healthy":
+                lines = [
+                    f"{self.SUCCESS} Your system looks healthy "
+                    "based on the available measurements."
+                ]
+
+            else:
+                lines = [
+                    f"{self.INFO} SYSTEM DIAGNOSIS: {status.upper()}"
+                ]
+
+            # ---------------------------------------------
+            # Findings
+            # ---------------------------------------------
+
+            if findings:
+
+                lines.append("")
+                lines.append("Findings:")
+
+                for finding in findings:
+
+                    metric = finding.get("metric", "unknown")
+
+                    severity = finding.get(
+                        "severity",
+                        "unknown",
+                    ).upper()
+
+                    value = finding.get("value")
+                    threshold = finding.get("threshold")
+
+                    unit = (
+                        "°C"
+                        if metric == "temperature"
+                        else "%"
+                    )
+
+                    lines.append(
+                        f"{self.INFO} {metric.title()}: "
+                        f"{value}{unit} "
+                        f"(threshold: {threshold}{unit}) "
+                        f"[{severity}]"
+                    )
+
+            elif status == "healthy":
+
+                lines.append(
+                    "No threshold violations were detected."
+                )
+
+            # ---------------------------------------------
+            # Unavailable measurements
+            # ---------------------------------------------
+
+            if unavailable_metrics:
+
+                lines.append("")
+                lines.append("Unavailable measurements:")
+
+                for metric in unavailable_metrics:
+                    lines.append(
+                        f"{self.INFO} {metric.title()} "
+                        "could not be assessed."
+                    )
+
+            # ---------------------------------------------
+            # Process snapshot
+            # ---------------------------------------------
+
+            top_cpu = resource_consumers.get(
+                "top_cpu",
+                [],
+            )
+
+            top_memory = resource_consumers.get(
+                "top_memory",
+                [],
+            )
+
+            if top_cpu or top_memory:
+
+                lines.append("")
+                lines.append("Process snapshot:")
+
+                if top_cpu:
+
+                    lines.append("Top sampled CPU processes:")
+
+                    for process in top_cpu:
+                        lines.append(
+                            f"{self.INFO} "
+                            f"{process.get('name', 'Unknown')} "
+                            f"(PID {process.get('pid', 'N/A')}): "
+                            f"{process.get('cpu_percent', 0)}% CPU"
+                        )
+
+                if top_memory:
+
+                    lines.append("Top memory processes:")
+
+                    for process in top_memory:
+                        lines.append(
+                            f"{self.INFO} "
+                            f"{process.get('name', 'Unknown')} "
+                            f"(PID {process.get('pid', 'N/A')}): "
+                            f"{process.get('memory_percent', 0)}% memory"
+                        )
+
+            # ---------------------------------------------
+            # Recommendations
+            # ---------------------------------------------
+
+            recommendations = payload.get(
+                "recommendations",
+                [],
+            )
+
+            if recommendations:
+
+                lines.append("")
+                lines.append("Recommendations:")
+
+                for recommendation in recommendations:
+
+                    issue = recommendation.get(
+                        "issue",
+                        "system",
+                    )
+
+                    recommendation_action = recommendation.get(
+                        "action",
+                        "Review this system issue.",
+                    )
+
+                    reason = recommendation.get("reason")
+
+                    lines.append(
+                        f"{self.INFO} {issue.title()}: "
+                        f"{recommendation_action}"
+                    )
+
+                    if reason:
+                        lines.append(
+                            f"  Reason: {reason}"
+                        )
+
+            # ---------------------------------------------
+            # Recommendation notes
+            # ---------------------------------------------
+
+            recommendation_notes = payload.get(
+                "recommendation_notes",
+                [],
+            )
+
+            if recommendation_notes:
+
+                lines.append("")
+                lines.append("Additional notes:")
+
+                for note in recommendation_notes:
+                    lines.append(
+                        f"{self.INFO} {note}"
+                    )
+
+            return "\n".join(lines)
+
+        # =================================================
         # RESEARCH
         # =================================================
 
@@ -517,61 +744,35 @@ class ResponseFormatter:
 
         payload = action.payload
 
-        lines = [
-            title,
-        ]
+        lines = [title]
 
         # ---------------------------------------------
         # Basic Project Information
         # ---------------------------------------------
 
         if payload.get("path"):
-
-            lines.append(
-                f"Path: {payload['path']}"
-            )
+            lines.append(f"Path: {payload['path']}")
 
         if payload.get("github"):
-
-            lines.append(
-                f"GitHub: {payload['github']}"
-            )
+            lines.append(f"GitHub: {payload['github']}")
 
         if payload.get("backend"):
-
-            lines.append(
-                f"Backend: {payload['backend']}"
-            )
+            lines.append(f"Backend: {payload['backend']}")
 
         if payload.get("frontend"):
-
-            lines.append(
-                f"Frontend: {payload['frontend']}"
-            )
+            lines.append(f"Frontend: {payload['frontend']}")
 
         if payload.get("database"):
-
-            lines.append(
-                f"Database: {payload['database']}"
-            )
+            lines.append(f"Database: {payload['database']}")
 
         if payload.get("branch"):
-
-            lines.append(
-                f"Branch: {payload['branch']}"
-            )
+            lines.append(f"Branch: {payload['branch']}")
 
         if payload.get("workspace"):
-
-            lines.append(
-                f"Workspace: {payload['workspace']}"
-            )
+            lines.append(f"Workspace: {payload['workspace']}")
 
         if payload.get("status"):
-
-            lines.append(
-                f"Status: {payload['status']}"
-            )
+            lines.append(f"Status: {payload['status']}")
 
         # ---------------------------------------------
         # Last Task
@@ -580,14 +781,8 @@ class ResponseFormatter:
         if payload.get("last_task"):
 
             lines.append("")
-
-            lines.append(
-                "Last task:"
-            )
-
-            lines.append(
-                payload["last_task"]
-            )
+            lines.append("Last task:")
+            lines.append(payload["last_task"])
 
         # ---------------------------------------------
         # Next Task
@@ -596,14 +791,8 @@ class ResponseFormatter:
         if payload.get("next_task"):
 
             lines.append("")
-
-            lines.append(
-                "Next task:"
-            )
-
-            lines.append(
-                payload["next_task"]
-            )
+            lines.append("Next task:")
+            lines.append(payload["next_task"])
 
         # ---------------------------------------------
         # Notes
@@ -614,20 +803,14 @@ class ResponseFormatter:
         if notes:
 
             lines.append("")
-
-            lines.append(
-                "Notes:"
-            )
+            lines.append("Notes:")
 
             for note in notes:
-
-                lines.append(
-                    f"- {note}"
-                )
+                lines.append(f"- {note}")
 
         return "\n".join(lines)
 
-        # =================================================
+    # =================================================
     # Format Research
     # =================================================
 
@@ -639,7 +822,6 @@ class ResponseFormatter:
         payload = action.payload
 
         if not action.success:
-
             return (
                 f"{self.ERROR} "
                 + payload.get(
@@ -710,7 +892,6 @@ class ResponseFormatter:
                     description = str(conflict)
 
                 lines.append(f"- {description}")
-
 
         # ---------------------------------------------
         # Sources
