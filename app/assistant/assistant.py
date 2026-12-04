@@ -4,7 +4,11 @@ from app.monitoring.alert_manager import AlertManager
 from app.monitoring.alert_dispatcher import AlertDispatcher
 from app.monitoring.health_evaluator import HealthEvaluator
 from app.monitoring.system_monitor import SystemMonitor
+
 from app.notifications.desktop_notifier import DesktopNotifier
+from app.notifications.notification_service import NotificationService
+from app.config.notification_preferences import NotificationPreferences
+
 from app.speech.voice_alerter import VoiceAlerter
 from app.skills.system.system_info import SystemInfo
 
@@ -15,6 +19,7 @@ from app.conversation.manager import ConversationManager
 from app.decision.engine import DecisionEngine
 from app.execution.engine import ExecutionEngine
 from app.execution.models.result import ExecutionResult
+from app.execution.models.action_result import ActionResult
 from app.planner.planner import Planner
 from app.projects.context import ProjectContext
 from app.projects.manager import ProjectManager
@@ -29,8 +34,6 @@ from app.system_care.window_resolver import WindowResolver
 from app.system_care.window_close_executor import WindowCloseExecutor
 from app.system_care.action_verifier import ActionVerifier
 from app.system_care.system_care_executor import SystemCareExecutor
-from app.execution.models.action_result import ActionResult
-from app.notifications.notification_service import NotificationService
 
 
 console = Console()
@@ -41,8 +44,8 @@ class KaraAssistant:
     Kara's main entry point.
 
     Coordinates reasoning, capabilities, planning,
-    decisions, execution, conversation state, and
-    user-approved system-care actions.
+    decisions, execution, conversation state, system care,
+    and intelligent desktop notifications.
     """
 
     def __init__(self):
@@ -144,10 +147,22 @@ class KaraAssistant:
         )
 
         # -----------------------------
-        # Proactive System Monitoring
+        # Notification Preferences
+        # -----------------------------
+
+        # One shared preferences instance controls
+        # both system alerts and desktop notifications.
+        self.notification_preferences = NotificationPreferences()
+
+        # -----------------------------
+        # Voice Alert System
         # -----------------------------
 
         self.voice_alerter = VoiceAlerter()
+
+        # -----------------------------
+        # Proactive System Monitoring
+        # -----------------------------
 
         self.system_monitor = SystemMonitor(
             system_info=SystemInfo(),
@@ -156,13 +171,37 @@ class KaraAssistant:
             dispatcher=AlertDispatcher(
                 desktop_notifier=DesktopNotifier(),
                 voice_alerter=self.voice_alerter,
+                preferences=self.notification_preferences,
             ),
         )
 
+        # -----------------------------
+        # Desktop Notification Intelligence
+        # -----------------------------
 
         self.notification_service = NotificationService(
-            on_announcement=self.voice_alerter.announce_text
+            on_announcement=self.voice_alerter.announce_text,
+            on_priority_announcement=self._handle_notification_announcement,
+            preferences=self.notification_preferences,
         )
+
+    # =================================================
+    # Priority-Aware Notification Delivery
+    # =================================================
+
+    def _handle_notification_announcement(
+        self,
+        message: str,
+        priority: str,
+    ) -> None:
+        """Deliver notifications according to user preferences."""
+
+        if not self.notification_preferences.should_announce_notification(
+            priority
+        ):
+            return
+
+        self.voice_alerter.announce_text(message)
 
     # =================================================
     # Process Command
@@ -175,7 +214,6 @@ class KaraAssistant:
         if not command:
             return "Please enter a command."
 
-        
         # =============================================
         # WhatsApp: Collect Missing Details
         # =============================================
@@ -330,7 +368,7 @@ class KaraAssistant:
 
         return self.formatter.format(results)
 
-        # =================================================
+    # =================================================
     # Collect Missing WhatsApp Details
     # =================================================
 
@@ -382,7 +420,6 @@ class KaraAssistant:
 
         return self._handle_whatsapp_message(task)
 
-
     # =================================================
     # Prepare WhatsApp Message
     # =================================================
@@ -401,7 +438,6 @@ class KaraAssistant:
                 task.get("entities", {}).get("recipient")
             )
 
-
             if error == "missing_recipient":
                 return self.conversation.ask_whatsapp_details(
                     entities=task.get("entities", {}),
@@ -415,8 +451,6 @@ class KaraAssistant:
                     original_command=task.get("text", ""),
                     question="What would you like the message to say?",
                 )
-
-            
 
             if error == "recipient_not_found":
                 return (
@@ -477,7 +511,6 @@ class KaraAssistant:
     # Approve WhatsApp Message
     # =================================================
 
-    
     def _handle_whatsapp_approval(self) -> str:
 
         # Consume approval first. This makes it one-use.
@@ -571,7 +604,6 @@ class KaraAssistant:
             "in the WhatsApp conversation. I cannot confirm "
             "whether it has been delivered or read."
         )
-
 
     # =================================================
     # Create System-Care Proposal

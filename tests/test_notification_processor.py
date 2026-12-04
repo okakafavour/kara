@@ -11,7 +11,7 @@ def test_process_normal_notification():
         "urgency": 1,
     })
 
-    assert result["priority"] == "normal"
+    assert result["priority"] == "high"
     assert result["announcement"] == (
         "WhatsApp. New message. Hello, how are you?"
     )
@@ -80,3 +80,75 @@ def test_announcement_handles_missing_body():
     })
 
     assert result["announcement"] == "Firefox. Download complete."
+
+def test_whatsapp_notifications_are_high_priority():
+    processor = NotificationProcessor()
+
+    result = processor.process({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+    })
+
+    assert result["priority"] == "high"
+
+
+def test_suppresses_repeated_notification_update():
+    processor = NotificationProcessor()
+
+    notification = {
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 42,
+    }
+
+    first = processor.process(notification)
+    second = processor.process(notification)
+
+    assert first is not None
+    assert second is None
+
+
+def test_allows_changed_content_for_same_replacement_id():
+    processor = NotificationProcessor()
+
+    first = processor.process({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 42,
+    })
+
+    updated = processor.process({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello again!",
+        "urgency": 1,
+        "replaces_id": 42,
+    })
+
+    assert first is not None
+    assert updated is not None
+    assert updated["body"] == "Hello again!"
+
+
+def test_does_not_suppress_identical_new_notifications():
+    processor = NotificationProcessor()
+
+    notification = {
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 0,
+    }
+
+    first = processor.process(notification)
+    second = processor.process(notification)
+
+    assert first is not None
+    assert second is not None

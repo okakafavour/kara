@@ -25,6 +25,17 @@ class NotificationParser:
 
         application, _icon, title, body = values
 
+        replaces_match = re.search(
+            r'^\s*uint32\s+(\d+)\s*$',
+            raw,
+            re.MULTILINE,
+        )
+
+        if replaces_match is None:
+            raise ValueError("Missing notification replacement ID")
+
+        replaces_id = int(replaces_match.group(1))
+
         urgency_match = re.search(
             r'string\s+"urgency"\s+variant\s+byte\s+(\d+)',
             raw,
@@ -41,6 +52,7 @@ class NotificationParser:
             "title": title,
             "body": body,
             "urgency": urgency,
+            "replaces_id": replaces_id,
         }
 
     @staticmethod
@@ -90,7 +102,6 @@ class NotificationListener:
 
                 line = line.rstrip("\n")
 
-                # A new D-Bus message marks the previous message boundary.
                 if line.startswith(
                     ("method call", "method return", "signal")
                 ):
@@ -108,8 +119,6 @@ class NotificationListener:
                 if current_message:
                     current_message.append(line)
 
-                    # The final Notify argument is the expiration timeout.
-                    # Process the notification immediately when it arrives.
                     if re.fullmatch(
                         r"\s*int32\s+-?\d+\s*",
                         line,

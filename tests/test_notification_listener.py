@@ -131,3 +131,46 @@ def test_listener_ignores_malformed_notifications():
     listener._handle_message('method call\\nstring "Incomplete"')
 
     assert received == []
+
+def test_parse_notification_extracts_replaces_id():
+    raw = '''
+method call
+   string "WhatsApp"
+   uint32 42
+   string "whatsapp"
+   string "New message"
+   string "Hello again!"
+   array [
+   ]
+   array [
+      dict entry(
+         string "urgency"
+         variant byte 1
+      )
+   ]
+   int32 -1
+'''
+
+    notification = NotificationParser.parse(raw)
+
+    assert notification["replaces_id"] == 42
+
+
+def test_parse_new_notification_has_zero_replaces_id():
+    raw = '''
+method call
+   string "Firefox"
+   uint32 0
+   string ""
+   string "Download complete"
+   string ""
+   array [
+   ]
+   array [
+   ]
+   int32 -1
+'''
+
+    notification = NotificationParser.parse(raw)
+
+    assert notification["replaces_id"] == 0

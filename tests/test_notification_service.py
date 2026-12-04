@@ -52,3 +52,117 @@ def test_service_does_not_deliver_empty_notification():
     })
 
     assert received == []
+
+
+def test_service_delivers_notification_priority():
+    received = []
+
+    service = NotificationService(
+        on_announcement=lambda message: None,
+        on_priority_announcement=lambda message, priority: (
+            received.append((message, priority))
+        ),
+    )
+
+    service.handle_notification({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+    })
+
+    assert received == [
+        ("WhatsApp. New message. Hello!", "high")
+    ]
+
+
+def test_service_preserves_normal_priority():
+    received = []
+
+    service = NotificationService(
+        on_announcement=lambda message: None,
+        on_priority_announcement=lambda message, priority: (
+            received.append(priority)
+        ),
+    )
+
+    service.handle_notification({
+        "application": "Firefox",
+        "title": "Download complete",
+        "body": "",
+        "urgency": 1,
+    })
+
+    assert received == ["normal"]
+
+def test_service_suppresses_repeated_notification_updates():
+    received = []
+
+    service = NotificationService(
+        on_announcement=received.append
+    )
+
+    notification = {
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 42,
+    }
+
+    service.handle_notification(notification)
+    service.handle_notification(notification)
+
+    assert received == [
+        "WhatsApp. New message. Hello!"
+    ]
+
+
+def test_service_delivers_changed_notification_update():
+    received = []
+
+    service = NotificationService(
+        on_announcement=received.append
+    )
+
+    service.handle_notification({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 42,
+    })
+
+    service.handle_notification({
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello again!",
+        "urgency": 1,
+        "replaces_id": 42,
+    })
+
+    assert len(received) == 2
+    assert received[1] == (
+        "WhatsApp. New message. Hello again!"
+    )
+
+
+def test_service_delivers_identical_new_notifications():
+    received = []
+
+    service = NotificationService(
+        on_announcement=received.append
+    )
+
+    notification = {
+        "application": "WhatsApp",
+        "title": "New message",
+        "body": "Hello!",
+        "urgency": 1,
+        "replaces_id": 0,
+    }
+
+    service.handle_notification(notification)
+    service.handle_notification(notification)
+
+    assert len(received) == 2
