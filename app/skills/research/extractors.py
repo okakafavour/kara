@@ -1,6 +1,6 @@
 
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 
 class PriceExtractor:
@@ -31,15 +31,34 @@ class PriceExtractor:
         "billion": Decimal("1000000000"),
     }
 
-    AMOUNT = r"[\d,]+(?:\.\d+)?"
+    AMOUNT = (
+        r"(?<![\d,])"
+        r"(?:\d{1,3}(?:,\d{3})+|\d+)"
+        r"(?:\.\d+)?"
+        r"(?![\d,])"
+    )
+
     SCALE = r"(?:k|thousand|m|million|bn|billion)?"
 
     @classmethod
     def _parse_amount(cls, value, scale=None):
-        amount = Decimal(value.replace(",", "").strip())
+        """Safely convert a captured amount into a numeric value."""
+
+        try:
+            amount = Decimal(value.replace(",", "").strip())
+        except (InvalidOperation, AttributeError, TypeError):
+            return None
+
+        if not amount.is_finite() or amount < 0:
+            return None
 
         if scale:
-            amount *= cls.SCALES[scale.lower()]
+            multiplier = cls.SCALES.get(scale.lower())
+
+            if multiplier is None:
+                return None
+
+            amount *= multiplier
 
         if amount == amount.to_integral_value():
             return int(amount)
@@ -89,7 +108,11 @@ class PriceExtractor:
                 re.IGNORECASE,
             )
 
-            for pattern in (prefix_pattern, suffix_range_pattern, suffix_pattern):
+            for pattern in (
+                prefix_pattern,
+                suffix_range_pattern,
+                suffix_pattern,
+            ):
                 for match in pattern.finditer(text):
                     groups = match.groupdict()
 
@@ -98,6 +121,9 @@ class PriceExtractor:
                         groups["scale"],
                     )
 
+                    if minimum is None:
+                        continue
+
                     maximum = minimum
 
                     if groups["amount2"]:
@@ -105,6 +131,9 @@ class PriceExtractor:
                             groups["amount2"],
                             groups["scale2"],
                         )
+
+                        if maximum is None:
+                            continue
 
                     if maximum < minimum:
                         continue
@@ -150,7 +179,6 @@ class PriceExtractor:
         return results
 
 
-
 class StatisticsExtractor:
     """Extracts explicitly stated numerical statistics from text."""
 
@@ -163,7 +191,6 @@ class StatisticsExtractor:
         "billion": Decimal("1000000000"),
     }
 
-    
     UNITS = [
         "percent",
         "%",
@@ -199,8 +226,6 @@ class StatisticsExtractor:
         re.IGNORECASE,
     )
 
-
-
     def extract(self, text: str) -> list[dict]:
         if not isinstance(text, str) or not text.strip():
             return []
@@ -210,14 +235,25 @@ class StatisticsExtractor:
         for match in self.PATTERN.finditer(text):
             groups = match.groupdict()
 
-            value = Decimal(
-                groups["value"].replace(",", "")
-            )
+            try:
+                value = Decimal(
+                    groups["value"].replace(",", "")
+                )
+            except (InvalidOperation, AttributeError, TypeError):
+                continue
+
+            if not value.is_finite() or value < 0:
+                continue
 
             scale = groups["scale"]
 
             if scale:
-                value *= self.SCALES[scale.lower()]
+                multiplier = self.SCALES.get(scale.lower())
+
+                if multiplier is None:
+                    continue
+
+                value *= multiplier
 
             if value == value.to_integral_value():
                 normalized_value = int(value)
@@ -236,9 +272,6 @@ class StatisticsExtractor:
             })
 
         return results
-
-
-
 
 
 class ComparisonExtractor:
@@ -293,7 +326,6 @@ class ComparisonExtractor:
                 })
 
         return results
-
 
 
 class TechnicalFactExtractor:

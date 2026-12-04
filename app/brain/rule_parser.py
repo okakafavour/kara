@@ -104,7 +104,7 @@ class RuleParser:
                     },
                 }
 
-                # =========================================
+        # =========================================
         # SYSTEM DIAGNOSIS
         # =========================================
 
@@ -589,6 +589,36 @@ class RuleParser:
                 # Do not classify arbitrary words as websites.
                 break
 
+        
+        # =========================================
+        # CLOSE PROCESS
+        # =========================================
+
+        close_actions = (
+            "close application ",
+            "close process ",
+            "close ",
+            "quit application ",
+            "quit ",
+            "terminate application ",
+            "terminate process ",
+            "terminate ",
+        )
+
+        for action in close_actions:
+
+            if match_text.startswith(action):
+
+                application = normalized[len(action):].strip()
+
+                if application:
+                    return {
+                        "intent": "close_process",
+                        "entities": {
+                            "application": application,
+                        },
+                    }
+
         # =========================================
         # OPEN APPLICATION
         # =========================================
@@ -617,41 +647,266 @@ class RuleParser:
                     }
 
         # =========================================
-        # REMEMBER
+        # =========================================
+        # MEMORY COMMANDS
         # =========================================
 
-        if command.startswith("remember "):
+        # Remember a preferred backend language.
+        match = re.fullmatch(
+            r"remember\s+that\s+i\s+prefer\s+(.+?)"
+            r"\s+for\s+backend\s+development",
+            normalized,
+            flags=re.IGNORECASE,
+        )
 
-            sentence = original[9:].strip()
+        if match:
+            return {
+                "intent": "remember",
+                "entities": {
+                    "key": "preferred backend language",
+                    "value": match.group(1).strip(),
+                },
+            }
 
-            if " is " in sentence:
+        # Remember a general fact: "Remember my name is Favour".
+        match = re.fullmatch(
+            r"remember\s+(?:that\s+)?my\s+(.+?)\s+is\s+(.+)",
+            normalized,
+            flags=re.IGNORECASE,
+        )
 
-                key, value = sentence.split(" is ", 1)
+        if match:
+            return {
+                "intent": "remember",
+                "entities": {
+                    "key": match.group(1).strip(),
+                    "value": match.group(2).strip(),
+                },
+            }
 
-                key = key.replace("my", "").strip()
+        # Update an existing memory.
+        match = re.fullmatch(
+            r"update\s+my\s+(.+?)\s+to\s+(.+)",
+            normalized,
+            flags=re.IGNORECASE,
+        )
 
-                return {
-                    "intent": "remember",
-                    "entities": {
-                        "key": key,
-                        "value": value.strip(),
-                    },
-                }
+        if match:
+            return {
+                "intent": "update_memory",
+                "entities": {
+                    "key": match.group(1).strip(),
+                    "value": match.group(2).strip(),
+                },
+            }
 
-        # =========================================
-        # RECALL
-        # =========================================
+        # Forget a saved memory.
+        match = re.fullmatch(
+            r"forget\s+my\s+(.+)",
+            normalized,
+            flags=re.IGNORECASE,
+        )
 
-        if command.startswith("what is my "):
+        if match:
+            return {
+                "intent": "forget",
+                "entities": {
+                    "key": match.group(1).strip(),
+                },
+            }
 
-            key = original[len("what is my "):].strip()
-
+        # Recall a preferred backend language.
+        if re.fullmatch(
+            r"what\s+backend\s+language\s+do\s+i\s+prefer",
+            normalized,
+            flags=re.IGNORECASE,
+        ):
             return {
                 "intent": "recall",
                 "entities": {
-                    "key": key,
+                    "key": "preferred backend language",
                 },
             }
+
+        # Recall a general saved fact.
+        match = re.fullmatch(
+            r"what\s+is\s+my\s+(.+)",
+            normalized,
+            flags=re.IGNORECASE,
+        )
+
+        if match:
+            return {
+                "intent": "recall",
+                "entities": {
+                    "key": match.group(1).strip(),
+                },
+            }
+
+                # WHATSAPP MESSAGE COMMANDS
+        # =========================================
+
+        def build_whatsapp_result(
+            recipient,
+            instruction,
+            message_mode=None,
+        ):
+            missing_fields = []
+
+            if not recipient:
+                missing_fields.append("recipient")
+
+            if not instruction:
+                missing_fields.append("message_instruction")
+
+            return {
+                "intent": "send_whatsapp_message",
+                "entities": {
+                    "recipient": recipient.strip() if recipient else None,
+                    "message_instruction": (
+                        instruction.strip() if instruction else None
+                    ),
+                    "message_mode": message_mode,
+                    "missing_fields": missing_fields,
+                },
+            }
+
+        # Pattern 0:
+        # "Send My New MTN Line a WhatsApp message saying hello"
+        match = re.fullmatch(
+            r"send\s+(.+?)\s+"
+            r"(?:a\s+)?(?:whatsapp\s+)?message"
+            r"\s+(?:saying|that)\s+(.+)",
+            original,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                match.group(1),
+                match.group(2),
+                "explicit",
+            )
+        
+        # Pattern 1:
+        # "ask my girlfriend if she has eaten"
+        # "ask John whether he received the payment"
+        match = re.fullmatch(
+            r"ask\s+(.+?)\s+"
+            r"((?:if|whether|what|when|where|why|how)\s+.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                match.group(1),
+                match.group(2),
+                "compose",
+            )
+
+        # Pattern 2:
+        # "send a WhatsApp message to Sarah saying hello"
+        match = re.fullmatch(
+            r"send\s+(?:a\s+)?(?:whatsapp\s+)?message"
+            r"(?:\s+to\s+(.+?))?"
+            r"(?:\s+(?:saying|that)\s+(.+))?",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            recipient = match.group(1)
+            instruction = match.group(2)
+
+            return build_whatsapp_result(
+                recipient,
+                instruction,
+                "explicit" if instruction else None,
+            )
+
+        # Pattern 3:
+        # "send my girlfriend a sweet good morning message"
+        match = re.fullmatch(
+            r"send\s+(.+?)\s+((?:a|an|the)\s+.+\s+message)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                match.group(1),
+                match.group(2),
+                "compose",
+            )
+
+        # Pattern 4:
+        # "message Mum that I'll call her later"
+        # "message Sarah saying hello"
+        match = re.fullmatch(
+            r"message\s+(.+?)\s+(?:that|saying)\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                match.group(1),
+                match.group(2),
+                "explicit",
+            )
+
+        # Pattern 5:
+        # "tell John I'm on my way"
+        match = re.fullmatch(
+            r"tell\s+(.+?)\s+"
+            r"(i['’]m|i am|i'll|i will|i've|i have|"
+            r"we['’]re|we are|we'll|we will|"
+            r"can you|please)\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            recipient = match.group(1)
+            instruction = " ".join(
+                part for part in match.groups()[1:] if part
+            )
+
+            return build_whatsapp_result(
+                recipient,
+                instruction,
+                "explicit",
+            )
+
+        # Pattern 6:
+        # "send Mum a message"
+        match = re.fullmatch(
+            r"send\s+(.+?)\s+(?:a|an|the)\s+message",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                match.group(1),
+                None,
+            )
+
+        # Pattern 7:
+        # "send a WhatsApp message"
+        match = re.fullmatch(
+            r"send\s+(?:a\s+)?(?:whatsapp\s+)?message",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if match:
+            return build_whatsapp_result(
+                None,
+                None,
+            )
+
 
         # =========================================
         # UNKNOWN

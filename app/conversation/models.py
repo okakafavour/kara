@@ -1,3 +1,4 @@
+
 from dataclasses import dataclass
 
 from app.planner.models.plan import ExecutionPlan
@@ -6,11 +7,13 @@ from app.planner.models.plan import ExecutionPlan
 @dataclass
 class PendingAction:
     """
-    Represents an execution that is waiting
-    for user confirmation.
+    Represents an action waiting for user confirmation.
+
+    A normal confirmation contains an execution plan.
+    A system-care confirmation contains proposal metadata.
     """
 
-    plan: ExecutionPlan
+    plan: ExecutionPlan | None
 
     question: str
 

@@ -1,3 +1,4 @@
+
 from app.conversation.models import PendingAction
 from app.conversation.replies import NO_REPLIES, YES_REPLIES
 from app.conversation.state import ConversationState
@@ -9,8 +10,11 @@ class ConversationManager:
     multiple user messages.
     """
 
-    def __init__(self):
+    SYSTEM_CARE_APPROVAL = "system_care_approval"
+    WHATSAPP_MESSAGE_APPROVAL = "whatsapp_message_approval"
+    WHATSAPP_MESSAGE_DETAILS = "whatsapp_message_details"
 
+    def __init__(self):
         self.state = ConversationState()
 
     # --------------------------------------------------
@@ -18,18 +22,9 @@ class ConversationManager:
     # --------------------------------------------------
 
     def waiting(self) -> bool:
-        """
-        Returns True if Kara is waiting
-        for a user response.
-        """
-
         return self.state.waiting
 
     def pending(self):
-        """
-        Returns the current pending action.
-        """
-
         return self.state.pending_action
 
     # --------------------------------------------------
@@ -42,11 +37,6 @@ class ConversationManager:
         question,
         action="confirmation",
     ):
-        """
-        Store a pending action that requires
-        user confirmation.
-        """
-
         self.state.pending_action = PendingAction(
             plan=plan,
             question=question,
@@ -55,47 +45,122 @@ class ConversationManager:
 
         return question
 
-    def resume(self):
+    def ask_system_care_confirmation(
+        self,
+        proposal_id: str,
+        question: str,
+    ):
         """
-        Return the pending action without
-        clearing it.
+        Store confirmation for one specific system-care proposal.
         """
 
+        if not proposal_id or not proposal_id.strip():
+            raise ValueError("A valid proposal ID is required.")
+
+        self.state.pending_action = PendingAction(
+            plan=None,
+            question=question,
+            action=self.SYSTEM_CARE_APPROVAL,
+            metadata={
+                "proposal_id": proposal_id,
+            },
+        )
+
+        return question
+
+    def ask_whatsapp_details(
+        self,
+        entities: dict,
+        original_command: str,
+        question: str,
+    ):
+        """
+        Store an incomplete WhatsApp request while collecting details.
+        This is not an approval to send.
+        """
+
+        self.state.pending_action = PendingAction(
+            plan=None,
+            question=question,
+            action=self.WHATSAPP_MESSAGE_DETAILS,
+            metadata={
+                "entities": dict(entities),
+                "original_command": original_command,
+            },
+        )
+
+        return question
+    
+    def ask_whatsapp_confirmation(
+        self,
+        recipient: str,
+        message: str,
+        question: str,
+    ):
+        """
+        Store the exact WhatsApp recipient and message
+        while waiting for user approval.
+        """
+
+        if not recipient or not recipient.strip():
+            raise ValueError("A valid WhatsApp recipient is required.")
+
+        if not message or not message.strip():
+            raise ValueError("A valid WhatsApp message is required.")
+
+        self.state.pending_action = PendingAction(
+            plan=None,
+            question=question,
+            action=self.WHATSAPP_MESSAGE_APPROVAL,
+            metadata={
+                "recipient": recipient.strip(),
+                "message": message,
+            },
+        )
+
+        return question
+
+    def resume(self):
         return self.state.pending_action
 
-    def confirm(self):
+    def confirm_pending(self) -> PendingAction | None:
         """
-        User accepted the pending action.
+        Return the complete pending action and clear the state.
 
-        Returns the stored execution plan and
-        clears the conversation state.
+        The caller decides how to handle the confirmed action.
         """
 
         if not self.waiting():
             return None
 
-        plan = self.state.pending_action.plan
+        pending_action = self.state.pending_action
 
         self.clear()
 
-        return plan
+        return pending_action
+
+    def confirm(self):
+        """
+        Backwards-compatible confirmation for execution plans.
+        """
+
+        pending_action = self.confirm_pending()
+
+        if pending_action is None:
+            return None
+
+        if pending_action.action == self.SYSTEM_CARE_APPROVAL:
+            raise ValueError(
+                "System-care approvals must not be treated as execution plans."
+            )
+
+        return pending_action.plan
 
     def reject(self):
-        """
-        User rejected the pending action.
-
-        Clears the conversation state.
-        """
-
         self.clear()
-
         return "Okay, cancelled."
 
     def clear(self):
-        """
-        Clear the current conversation state.
-        """
-
         self.state.clear()
 
     # --------------------------------------------------
@@ -103,11 +168,6 @@ class ConversationManager:
     # --------------------------------------------------
 
     def is_reply(self, text: str) -> bool:
-        """
-        Check whether the user's message is
-        a reply to the pending conversation.
-        """
-
         if not self.waiting():
             return False
 
@@ -119,11 +179,6 @@ class ConversationManager:
         )
 
     def resolve_reply(self, text: str):
-        """
-        Resolve the user's reply into a
-        standardized response.
-        """
-
         text = text.lower().strip()
 
         if text in YES_REPLIES:

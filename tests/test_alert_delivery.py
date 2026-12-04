@@ -1,5 +1,6 @@
 import subprocess
 from unittest.mock import patch
+import json
 
 from app.monitoring.alert_manager import AlertEvent
 from app.monitoring.alert_delivery import AlertMessageFormatter
@@ -92,13 +93,68 @@ def test_desktop_notifier_uses_recovery_title():
     assert args[1] == "Kara System Recovery"
 
 
-def test_voice_alerter_uses_espeak_ng():
+
+def test_voice_alerter_starts_kokoro_worker_with_piper_configuration():
     event = create_event()
 
-    with patch(
-        "app.speech.voice_alerter.subprocess.Popen"
-    ) as mock_popen:
+    with (
+        patch("app.speech.voice_alerter.Path.is_file", return_value=True),
+        patch("app.speech.voice_alerter.subprocess.Popen") as mock_popen,
+    ):
+        worker = mock_popen.return_value
+        worker.poll.return_value = None
 
+        alerter = VoiceAlerter()
+        alerter.announce(event)
+
+    args = mock_popen.call_args.args[0]
+
+    assert args[0].endswith("kara-voice-lab/.venv/bin/python")
+    assert args[1].endswith("app/speech/kokoro_worker.py")
+    assert args[2].endswith("kokoro-v1.0.int8.onnx")
+    assert args[3].endswith("voices-v1.0.bin")
+    assert args[4].endswith("piper-voice-lab/bin/python")
+    assert args[5].endswith("app/speech/piper_worker.py")
+    assert args[6].endswith("en_US-amy-medium.onnx")
+
+    request = json.loads(worker.stdin.write.call_args.args[0])
+
+    assert request["text"] == "Warning: CPU usage is at 90%."
+    worker.stdin.flush.assert_called_once()
+
+
+def test_voice_alerter_sends_recovery_message_to_worker():
+    event = create_event(
+        event_type="recovery",
+        metric="disk",
+    )
+
+    with (
+        patch("app.speech.voice_alerter.Path.is_file", return_value=True),
+        patch("app.speech.voice_alerter.subprocess.Popen") as mock_popen,
+    ):
+        worker = mock_popen.return_value
+        worker.poll.return_value = None
+
+        VoiceAlerter().announce(event)
+
+    request = json.loads(worker.stdin.write.call_args.args[0])
+
+    assert request["text"] == (
+        "Disk usage has returned to a healthy level."
+    )
+
+
+def test_voice_alerter_falls_back_to_espeak_when_worker_files_are_missing():
+    event = create_event()
+
+    with (
+        patch(
+            "app.speech.voice_alerter.Path.is_file",
+            return_value=False,
+        ),
+        patch("app.speech.voice_alerter.subprocess.Popen") as mock_popen,
+    ):
         VoiceAlerter().announce(event)
 
     mock_popen.assert_called_once_with(
@@ -112,19 +168,16 @@ def test_voice_alerter_uses_espeak_ng():
     )
 
 
-def test_voice_alerter_announces_recovery():
-    event = create_event(
-        event_type="recovery",
-        metric="disk",
-    )
-
+def test_voice_alerter_closes_worker_cleanly():
     with patch(
         "app.speech.voice_alerter.subprocess.Popen"
     ) as mock_popen:
+        worker = mock_popen.return_value
+        worker.poll.return_value = None
 
-        VoiceAlerter().announce(event)
+        alerter = VoiceAlerter()
+        alerter._ensure_worker()
+        alerter.close()
 
-    args = mock_popen.call_args.args[0]
-
-    assert args[0] == "espeak-ng"
-    assert "returned to a healthy level" in args[1]
+    worker.stdin.close.assert_called_once()
+    worker.wait.assert_called_once_with(timeout=90)

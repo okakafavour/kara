@@ -1,5 +1,6 @@
 
 from datetime import datetime, timedelta, timezone
+from dataclasses import replace
 from uuid import uuid4
 
 from app.system_care.models.process_identity import ProcessIdentity
@@ -82,9 +83,7 @@ class ActionApprovalManager:
         if proposal is None:
             return None
 
-        self._expire_if_needed(proposal)
-
-        return proposal
+        return self._expire_if_needed(proposal)
 
     def approve(self, proposal_id: str) -> bool:
 
@@ -96,7 +95,10 @@ class ActionApprovalManager:
         if proposal.status != ProposalStatus.PENDING:
             return False
 
-        proposal.status = ProposalStatus.APPROVED
+        self._proposals[proposal_id] = replace(
+            proposal,
+            status=ProposalStatus.APPROVED,
+        )
 
         return True
 
@@ -110,7 +112,10 @@ class ActionApprovalManager:
         if proposal.status != ProposalStatus.PENDING:
             return False
 
-        proposal.status = ProposalStatus.REJECTED
+        self._proposals[proposal_id] = replace(
+            proposal,
+            status=ProposalStatus.REJECTED,
+        )
 
         return True
 
@@ -118,8 +123,8 @@ class ActionApprovalManager:
         """
         Returns an approved proposal exactly once.
 
-        The returned proposal is marked consumed immediately,
-        before any external execution can take place.
+        The stored proposal is marked consumed before
+        returning it for external execution.
         """
 
         proposal = self.get_proposal(proposal_id)
@@ -130,20 +135,34 @@ class ActionApprovalManager:
         if proposal.status != ProposalStatus.APPROVED:
             return None
 
-        proposal.status = ProposalStatus.CONSUMED
+        consumed_proposal = replace(
+            proposal,
+            status=ProposalStatus.CONSUMED,
+        )
 
-        return proposal
+        self._proposals[proposal_id] = consumed_proposal
+
+        return consumed_proposal
 
     def _expire_if_needed(
         self,
         proposal: ActionProposal,
-    ) -> None:
+    ) -> ActionProposal:
 
         if proposal.status not in (
             ProposalStatus.PENDING,
             ProposalStatus.APPROVED,
         ):
-            return
+            return proposal
 
         if self.clock() >= proposal.expires_at:
-            proposal.status = ProposalStatus.EXPIRED
+            expired_proposal = replace(
+                proposal,
+                status=ProposalStatus.EXPIRED,
+            )
+
+            self._proposals[proposal.proposal_id] = expired_proposal
+
+            return expired_proposal
+
+        return proposal

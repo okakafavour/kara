@@ -14,10 +14,11 @@ class ProposalStatus(str, Enum):
     EXPIRED = "expired"
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class ActionProposal:
     """
-    Represents one specific system-care action awaiting approval.
+    Represents one immutable system-care action
+    awaiting or receiving approval.
     """
 
     proposal_id: str

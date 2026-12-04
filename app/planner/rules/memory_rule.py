@@ -10,6 +10,8 @@ class MemoryRule(BasePlanningRule):
         return [
             "remember",
             "recall",
+            "update_memory",
+            "forget",
         ]
 
     def expand(self, task):

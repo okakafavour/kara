@@ -1,4 +1,3 @@
-
 from app.execution.models.action_result import ActionResult
 from app.execution.models.result import ExecutionResult
 
@@ -13,6 +12,8 @@ class ResponseFormatter:
     - Structured ActionResult objects
     - Project context responses
     - Application launch responses
+    - System diagnosis and recommendations
+    - User-approved system-care actions
     """
 
     SUCCESS = "✓"
@@ -90,6 +91,131 @@ class ResponseFormatter:
         self,
         action: ActionResult,
     ) -> str:
+
+            # =================================================
+        # REMEMBER
+        # =================================================
+
+        if action.action == "remember":
+
+            if not action.success:
+
+                if action.error == "invalid_memory":
+                    return (
+                        f"{self.ERROR} "
+                        "I couldn't save that memory. Please provide both "
+                        "what to remember and its value."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    "I couldn't save that information."
+                )
+
+            key = action.payload.get("key", "information")
+            value = action.payload.get("value", "")
+
+            return (
+                f"{self.SUCCESS} "
+                f"I'll remember that your {key} is {value}."
+            )
+
+        # =================================================
+        # RECALL
+        # =================================================
+
+        elif action.action == "recall":
+
+            if not action.success:
+
+                if action.error == "memory_not_found":
+                    key = action.payload.get("key", "information")
+
+                    return (
+                        f"{self.INFO} "
+                        f"I don't have a saved value for your {key} yet."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    "I couldn't retrieve that information."
+                )
+
+            key = action.payload.get("key", "information")
+            value = action.payload.get("value", "")
+
+            return (
+                f"{self.SUCCESS} "
+                f"Your {key} is {value}."
+            )
+
+        # =================================================
+        # UPDATE MEMORY
+        # =================================================
+
+        elif action.action == "update_memory":
+
+            key = action.payload.get("key", "information")
+
+            if not action.success:
+
+                if action.error == "memory_not_found":
+                    return (
+                        f"{self.INFO} "
+                        f"I don't have a saved value for your {key} yet."
+                    )
+
+                if action.error == "invalid_memory":
+                    return (
+                        f"{self.ERROR} "
+                        "I couldn't update that memory. "
+                        "Please provide both the key and new value."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    "I couldn't update that information."
+                )
+
+            value = action.payload.get("value", "")
+
+            return (
+                f"{self.SUCCESS} "
+                f"Updated your {key} to {value}."
+            )
+
+        # =================================================
+        # FORGET MEMORY
+        # =================================================
+
+        elif action.action == "forget":
+
+            key = action.payload.get("key", "information")
+
+            if not action.success:
+
+                if action.error == "memory_not_found":
+                    return (
+                        f"{self.INFO} "
+                        f"I don't have a saved value for your {key} "
+                        "to forget."
+                    )
+
+                if action.error == "invalid_memory_key":
+                    return (
+                        f"{self.ERROR} "
+                        "Please specify which memory you want me to forget."
+                    )
+
+                return (
+                    f"{self.ERROR} "
+                    f"I couldn't forget your {key}."
+                )
+
+            return (
+                f"{self.SUCCESS} "
+                f"I've forgotten your {key}."
+            )
 
         # =================================================
         # OPEN APPLICATION
@@ -561,10 +687,7 @@ class ResponseFormatter:
                     f"{self.INFO} SYSTEM DIAGNOSIS: {status.upper()}"
                 ]
 
-            # ---------------------------------------------
             # Findings
-            # ---------------------------------------------
-
             if findings:
 
                 lines.append("")
@@ -601,10 +724,7 @@ class ResponseFormatter:
                     "No threshold violations were detected."
                 )
 
-            # ---------------------------------------------
             # Unavailable measurements
-            # ---------------------------------------------
-
             if unavailable_metrics:
 
                 lines.append("")
@@ -616,10 +736,7 @@ class ResponseFormatter:
                         "could not be assessed."
                     )
 
-            # ---------------------------------------------
             # Process snapshot
-            # ---------------------------------------------
-
             top_cpu = resource_consumers.get(
                 "top_cpu",
                 [],
@@ -659,10 +776,7 @@ class ResponseFormatter:
                             f"{process.get('memory_percent', 0)}% memory"
                         )
 
-            # ---------------------------------------------
             # Recommendations
-            # ---------------------------------------------
-
             recommendations = payload.get(
                 "recommendations",
                 [],
@@ -697,10 +811,7 @@ class ResponseFormatter:
                             f"  Reason: {reason}"
                         )
 
-            # ---------------------------------------------
             # Recommendation notes
-            # ---------------------------------------------
-
             recommendation_notes = payload.get(
                 "recommendation_notes",
                 [],
@@ -717,6 +828,93 @@ class ResponseFormatter:
                     )
 
             return "\n".join(lines)
+
+        # =================================================
+        # SYSTEM CARE
+        # =================================================
+
+        elif action.action == "system_care":
+
+            payload = action.payload
+
+            process = payload.get(
+                "process",
+                "application",
+            )
+
+            pid = payload.get("pid")
+
+            requested = payload.get(
+                "close_requests_sent",
+                0,
+            )
+
+            failed = payload.get(
+                "failed_requests",
+                0,
+            )
+
+            verification = payload.get("verification")
+
+            if requested == 0:
+
+                error_message = (
+                    action.error
+                    or payload.get("message")
+                    or "No close request was sent."
+                )
+
+                return f"{self.ERROR} {error_message}"
+
+            # Verification confirms all target windows disappeared.
+            if verification:
+
+                status = verification.get("status")
+
+                if status == "windows_closed":
+                    return (
+                        f"{self.SUCCESS} All windows belonging to "
+                        f"{process} (PID {pid}) have closed. "
+                        "The application process is still running."
+                    )
+
+                if status == "windows_still_open":
+                    return (
+                        f"{self.INFO} A close request was sent to "
+                        f"{process} (PID {pid}), but some windows "
+                        "are still open."
+                    )
+
+                if status == "process_identity_unavailable":
+                    return (
+                        f"{self.INFO} A close request was sent to "
+                        f"{process} (PID {pid}), but the original "
+                        "process identity is no longer available. "
+                        "Its final state could not be confirmed."
+                    )
+
+                return (
+                    f"{self.INFO} A close request was sent to "
+                    f"{process} (PID {pid}), but I couldn't "
+                    "confirm that the application windows closed. "
+                    f"{verification.get('message', '')}"
+                )
+
+            # This fallback applies if verification was not performed.
+            if failed:
+                return (
+                    f"{self.INFO} Sent {requested} normal "
+                    f"close request(s) to {process} "
+                    f"(PID {pid}); {failed} request(s) failed. "
+                    "Closure has not been verified."
+                )
+
+            return (
+                f"{self.INFO} Sent {requested} normal "
+                f"close request(s) to {process} "
+                f"(PID {pid}). "
+                "Application closure has not yet been verified."
+            )
 
         # =================================================
         # RESEARCH
@@ -746,10 +944,7 @@ class ResponseFormatter:
 
         lines = [title]
 
-        # ---------------------------------------------
         # Basic Project Information
-        # ---------------------------------------------
-
         if payload.get("path"):
             lines.append(f"Path: {payload['path']}")
 
@@ -774,30 +969,21 @@ class ResponseFormatter:
         if payload.get("status"):
             lines.append(f"Status: {payload['status']}")
 
-        # ---------------------------------------------
         # Last Task
-        # ---------------------------------------------
-
         if payload.get("last_task"):
 
             lines.append("")
             lines.append("Last task:")
             lines.append(payload["last_task"])
 
-        # ---------------------------------------------
         # Next Task
-        # ---------------------------------------------
-
         if payload.get("next_task"):
 
             lines.append("")
             lines.append("Next task:")
             lines.append(payload["next_task"])
 
-        # ---------------------------------------------
         # Notes
-        # ---------------------------------------------
-
         notes = payload.get("notes")
 
         if notes:
@@ -832,19 +1018,13 @@ class ResponseFormatter:
 
         lines = []
 
-        # ---------------------------------------------
         # Main Answer
-        # ---------------------------------------------
-
         answer = payload.get("answer")
 
         if answer:
             lines.append(answer)
 
-        # ---------------------------------------------
         # Key Points
-        # ---------------------------------------------
-
         key_points = payload.get("key_points", [])
 
         if key_points:
@@ -855,10 +1035,7 @@ class ResponseFormatter:
             for point in key_points:
                 lines.append(f"- {point}")
 
-        # ---------------------------------------------
         # Caveats
-        # ---------------------------------------------
-
         caveats = payload.get("caveats", [])
 
         if caveats:
@@ -869,10 +1046,7 @@ class ResponseFormatter:
             for caveat in caveats:
                 lines.append(f"- {caveat}")
 
-        # ---------------------------------------------
         # Conflicting Information
-        # ---------------------------------------------
-
         conflicts = payload.get("conflicts", [])
 
         if conflicts:
@@ -893,10 +1067,7 @@ class ResponseFormatter:
 
                 lines.append(f"- {description}")
 
-        # ---------------------------------------------
         # Sources
-        # ---------------------------------------------
-
         sources = payload.get("sources", [])
 
         if sources:
@@ -915,10 +1086,7 @@ class ResponseFormatter:
                     else f"- {title}"
                 )
 
-        # ---------------------------------------------
         # Warnings
-        # ---------------------------------------------
-
         warnings = payload.get("warnings", [])
 
         if warnings:

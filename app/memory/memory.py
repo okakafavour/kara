@@ -1,3 +1,4 @@
+
 from app.memory.models import MemoryModel
 
 
@@ -12,8 +13,11 @@ class Memory:
     def recall(self, key: str):
         return self.model.get(key)
 
-    def forget(self, key: str):
-        self.model.delete(key)
+    def update(self, key: str, value: str) -> bool:
+        return self.model.update(key, value)
+
+    def forget(self, key: str) -> bool:
+        return self.model.delete(key)
 
     def all(self):
         return self.model.get_all()
