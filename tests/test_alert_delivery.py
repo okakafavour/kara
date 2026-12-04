@@ -2,6 +2,7 @@ import subprocess
 from unittest.mock import patch
 import json
 
+
 from app.monitoring.alert_manager import AlertEvent
 from app.monitoring.alert_delivery import AlertMessageFormatter
 from app.notifications.desktop_notifier import DesktopNotifier
@@ -69,6 +70,7 @@ def test_desktop_notifier_uses_notify_send():
     mock_popen.assert_called_once_with(
         [
             "notify-send",
+            "--app-name=Kara",
             "Kara System Alert",
             "Warning: CPU usage is at 90%.",
         ],
@@ -90,11 +92,10 @@ def test_desktop_notifier_uses_recovery_title():
     args = mock_popen.call_args.args[0]
 
     assert args[0] == "notify-send"
-    assert args[1] == "Kara System Recovery"
+    assert args[1] == "--app-name=Kara"
+    assert args[2] == "Kara System Recovery"
 
-
-
-def test_voice_alerter_starts_kokoro_worker_with_piper_configuration():
+def test_voice_alerter_starts_piper_worker():
     event = create_event()
 
     with (
@@ -103,19 +104,16 @@ def test_voice_alerter_starts_kokoro_worker_with_piper_configuration():
     ):
         worker = mock_popen.return_value
         worker.poll.return_value = None
+        worker.stdout.readline.return_value = '{"ready": true}\n'
 
         alerter = VoiceAlerter()
         alerter.announce(event)
 
     args = mock_popen.call_args.args[0]
 
-    assert args[0].endswith("kara-voice-lab/.venv/bin/python")
-    assert args[1].endswith("app/speech/kokoro_worker.py")
-    assert args[2].endswith("kokoro-v1.0.int8.onnx")
-    assert args[3].endswith("voices-v1.0.bin")
-    assert args[4].endswith("piper-voice-lab/bin/python")
-    assert args[5].endswith("app/speech/piper_worker.py")
-    assert args[6].endswith("en_US-amy-medium.onnx")
+    assert args[0].endswith("piper-voice-lab/bin/python")
+    assert args[1].endswith("app/speech/piper_worker.py")
+    assert args[2].endswith("en_US-amy-medium.onnx")
 
     request = json.loads(worker.stdin.write.call_args.args[0])
 
@@ -135,6 +133,7 @@ def test_voice_alerter_sends_recovery_message_to_worker():
     ):
         worker = mock_popen.return_value
         worker.poll.return_value = None
+        worker.stdout.readline.return_value = '{"ready": true}\n'
 
         VoiceAlerter().announce(event)
 
@@ -174,6 +173,7 @@ def test_voice_alerter_closes_worker_cleanly():
     ) as mock_popen:
         worker = mock_popen.return_value
         worker.poll.return_value = None
+        worker.stdout.readline.return_value = '{"ready": true}\n'
 
         alerter = VoiceAlerter()
         alerter._ensure_worker()
@@ -181,3 +181,4 @@ def test_voice_alerter_closes_worker_cleanly():
 
     worker.stdin.close.assert_called_once()
     worker.wait.assert_called_once_with(timeout=90)
+    

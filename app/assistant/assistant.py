@@ -30,6 +30,7 @@ from app.system_care.window_close_executor import WindowCloseExecutor
 from app.system_care.action_verifier import ActionVerifier
 from app.system_care.system_care_executor import SystemCareExecutor
 from app.execution.models.action_result import ActionResult
+from app.notifications.notification_service import NotificationService
 
 
 console = Console()
@@ -156,6 +157,11 @@ class KaraAssistant:
                 desktop_notifier=DesktopNotifier(),
                 voice_alerter=self.voice_alerter,
             ),
+        )
+
+
+        self.notification_service = NotificationService(
+            on_announcement=self.voice_alerter.announce_text
         )
 
     # =================================================
@@ -669,7 +675,9 @@ class KaraAssistant:
     def start(self):
 
         try:
+            self.voice_alerter.start()
             self.system_monitor.start()
+            self.notification_service.start()
 
             console.print("\n[bold magenta]Kara is ready![/bold magenta]")
             console.print(
@@ -707,4 +715,5 @@ class KaraAssistant:
 
         finally:
             self.system_monitor.stop()
+            self.notification_service.stop()
             self.voice_alerter.close()

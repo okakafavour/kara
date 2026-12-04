@@ -8,47 +8,40 @@ from app.monitoring.alert_delivery import AlertMessageFormatter
 
 
 class VoiceAlerter:
-    """Delivers alerts using Kokoro, Piper, and eSpeak fallbacks."""
+    """Delivers speech using Piper Amy with eSpeak emergency fallback."""
 
     def __init__(self):
         self._lock = threading.Lock()
         self._worker = None
+        self._reader_thread = None
 
-        home = Path.home()
-
-        kokoro_directory = home / "kara-voice-lab"
-        piper_directory = home / "piper-voice-lab"
-
-        self._kokoro_python = (
-            kokoro_directory / ".venv" / "bin" / "python"
-        )
-        self._kokoro_model = (
-            kokoro_directory / "kokoro-v1.0.int8.onnx"
-        )
-        self._kokoro_voices = (
-            kokoro_directory / "voices-v1.0.bin"
-        )
-
-        self._piper_python = (
-            piper_directory / "bin" / "python"
-        )
-        self._piper_model = (
-            piper_directory
-            / "voices"
-            / "en_US-amy-medium.onnx"
-        )
-
+        piper_directory = Path.home() / "piper-voice-lab"
         speech_directory = Path(__file__).parent
 
-        self._kokoro_worker_script = (
-            speech_directory / "kokoro_worker.py"
+        self._piper_python = piper_directory / "bin" / "python"
+        self._piper_model = (
+            piper_directory / "voices" / "en_US-amy-medium.onnx"
         )
-        self._piper_worker_script = (
-            speech_directory / "piper_worker.py"
-        )
+        self._piper_worker_script = speech_directory / "piper_worker.py"
+
+    def start(self):
+        """Preload Piper before Kara starts listening for notifications."""
+        with self._lock:
+            try:
+                self._ensure_worker()
+            except (OSError, RuntimeError, FileNotFoundError):
+                self._stop_worker()
 
     def announce(self, event):
-        message = AlertMessageFormatter.format(event)
+        """Announce a system-health alert."""
+        return self.announce_text(AlertMessageFormatter.format(event))
+
+    def announce_text(self, message: str):
+        """Send text to the persistent Piper worker."""
+        message = str(message).strip()
+
+        if not message:
+            return None
 
         with self._lock:
             try:
@@ -61,7 +54,7 @@ class VoiceAlerter:
 
                 return self._worker
 
-            except (OSError, BrokenPipeError, AttributeError):
+            except (OSError, BrokenPipeError, AttributeError, RuntimeError):
                 self._stop_worker()
                 return self._fallback(message)
 
@@ -70,12 +63,8 @@ class VoiceAlerter:
             return
 
         required_files = [
-            self._kokoro_python,
-            self._kokoro_model,
-            self._kokoro_voices,
             self._piper_python,
             self._piper_model,
-            self._kokoro_worker_script,
             self._piper_worker_script,
         ]
 
@@ -85,23 +74,50 @@ class VoiceAlerter:
 
         self._worker = subprocess.Popen(
             [
-                str(self._kokoro_python),
-                str(self._kokoro_worker_script),
-                str(self._kokoro_model),
-                str(self._kokoro_voices),
                 str(self._piper_python),
                 str(self._piper_worker_script),
                 str(self._piper_model),
             ],
             stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
             bufsize=1,
             start_new_session=True,
         )
 
+        ready_line = self._worker.stdout.readline()
+
+        if not ready_line:
+            raise RuntimeError("Piper failed to initialize")
+
+        try:
+            response = json.loads(ready_line)
+        except json.JSONDecodeError as error:
+            raise RuntimeError("Invalid Piper startup response") from error
+
+        if response.get("ready") is not True:
+            raise RuntimeError("Piper did not become ready")
+
+        self._reader_thread = threading.Thread(
+            target=self._drain_worker_output,
+            daemon=True,
+            name="KaraPiperOutputReader",
+        )
+        self._reader_thread.start()
+
+    def _drain_worker_output(self):
+        """Continuously consume worker responses."""
+        worker = self._worker
+
+        if worker is None or worker.stdout is None:
+            return
+
+        for _ in worker.stdout:
+            pass
+
     def _fallback(self, message):
+        """Use eSpeak if Piper cannot operate."""
         return subprocess.Popen(
             ["espeak-ng", message],
             stdout=subprocess.DEVNULL,
@@ -113,24 +129,27 @@ class VoiceAlerter:
         if self._worker is None:
             return
 
-        try:
-            if self._worker.poll() is None:
-                if self._worker.stdin:
-                    self._worker.stdin.close()
+        worker = self._worker
 
-                self._worker.wait(timeout=90)
+        try:
+            if worker.poll() is None:
+                if worker.stdin:
+                    worker.stdin.close()
+
+                worker.wait(timeout=90)
 
         except (OSError, subprocess.TimeoutExpired):
             try:
-                self._worker.kill()
-                self._worker.wait(timeout=5)
+                worker.kill()
+                worker.wait(timeout=5)
             except (OSError, subprocess.TimeoutExpired):
                 pass
 
         finally:
             self._worker = None
+            self._reader_thread = None
 
     def close(self):
-        """Finish pending speech and stop the worker."""
+        """Finish pending speech and stop Piper."""
         with self._lock:
             self._stop_worker()

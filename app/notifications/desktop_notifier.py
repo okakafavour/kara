@@ -15,11 +15,7 @@ class DesktopNotifier:
         message = AlertMessageFormatter.format(event)
 
         return subprocess.Popen(
-            [
-                "notify-send",
-                title,
-                message,
-            ],
+            ["notify-send", "--app-name=Kara", title, message],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,

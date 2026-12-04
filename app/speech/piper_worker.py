@@ -19,8 +19,15 @@ def main():
             use_cuda=False,
         )
     except Exception as error:
-        print(f"Piper initialization failed: {error}", file=sys.stderr, flush=True)
+        print(
+            f"Piper initialization failed: {error}",
+            file=sys.stderr,
+            flush=True,
+        )
         sys.exit(1)
+
+    # Tell Kara that Piper has finished loading.
+    print(json.dumps({"ready": True}), flush=True)
 
     try:
         for line in sys.stdin:
