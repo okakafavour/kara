@@ -166,3 +166,33 @@ def test_service_delivers_identical_new_notifications():
     service.handle_notification(notification)
 
     assert len(received) == 2
+
+def test_private_whatsapp_notification_never_reaches_voice_callback(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+    from app.notifications.notification_service import NotificationService
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+
+    announcements = []
+
+    service = NotificationService(
+        on_announcement=lambda message: announcements.append(message),
+        on_priority_announcement=lambda message, priority: (
+            announcements.append(message)
+        ),
+        preferences=preferences,
+    )
+
+    service.handle_notification({
+        "application": "WhatsApp",
+        "title": "John",
+        "body": "This is a private message.",
+        "urgency": 1,
+        "replaces_id": 0,
+    })
+
+    assert len(announcements) == 1
+    assert announcements[0] == "WhatsApp. John."
+    assert "This is a private message." not in announcements[0]

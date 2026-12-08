@@ -62,3 +62,19 @@ class SkillManager:
 
     def find_skill(self, intent: str):
         return self.registry.find_skill(intent)
+
+    def close(self):
+        """Close resources owned by loaded skills."""
+
+        for skill in reversed(self.skills):
+            close = getattr(skill, "close", None)
+
+            if callable(close):
+                try:
+                    close()
+
+                except Exception as error:
+                    console.log(
+                        f"[yellow]Could not close "
+                        f"{skill.name}: {error}[/yellow]"
+                    )

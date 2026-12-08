@@ -64,7 +64,157 @@ class RuleParser:
                 normalized = normalized[len(prefix):].strip()
                 match_text = match_text[len(prefix):].strip()
                 break
+
         
+        
+        spotify_track_pattern = re.fullmatch(
+            r"(?:please\s+)?play\s+(.+?)\s+by\s+(.+)",
+            match_text,
+            re.IGNORECASE,
+        )
+
+        if spotify_track_pattern:
+            original_track_pattern = re.fullmatch(
+                r"(?:please\s+)?play\s+(.+?)\s+by\s+(.+)",
+                normalized,
+                re.IGNORECASE,
+            )
+
+            song = original_track_pattern.group(1).strip()
+            artist = original_track_pattern.group(2).strip()
+
+            return {
+                "intent": "spotify_play_track",
+                "entities": {
+                    "query": f"{song} by {artist}",
+                    "song": song,
+                    "artist": artist,
+                },
+            }
+
+        
+        # =========================================
+        # SPOTIFY PLAYBACK CONTROL
+        # =========================================
+
+        spotify_patterns = [
+            (
+                r"(?:play|resume|continue)(?:\s+playing)?"
+                r"\s+(?:my\s+)?(?:music|spotify)",
+                "spotify_play",
+            ),
+            (
+                r"(?:pause|stop)(?:\s+(?:my\s+)?"
+                r"(?:music|spotify|the music))?",
+                "spotify_pause",
+            ),
+            (
+                r"(?:continue\s+playing|resume)"
+                r"(?:\s+(?:my\s+)?music)?",
+                "spotify_play",
+            ),
+            (
+                r"(?:skip|next)(?:\s+(?:this\s+)?"
+                r"(?:song|track))?",
+                "spotify_next",
+            ),
+            (
+                r"play\s+the\s+next\s+(?:song|track)",
+                "spotify_next",
+            ),
+            (
+                r"(?:previous|prev)(?:\s+(?:song|track))?",
+                "spotify_previous",
+            ),
+            (
+                r"play\s+the\s+previous\s+(?:song|track)",
+                "spotify_previous",
+            ),
+            (
+                r"(?:go\s+back\s+(?:a\s+)?"
+                r"(?:song|track)|back\s+one\s+track)",
+                "spotify_previous",
+            ),
+            (
+                r"(?:(?:tell\s+me)\s+)?"
+                r"(?:what(?:'s|\s+is)?\s+)?"
+                r"(?:the\s+)?(?:current(?:ly)?\s+)?"
+                r"(?:song|track)\s+(?:is\s+)?playing",
+                "spotify_now_playing",
+            ),
+            (
+                r"what\s+am\s+i\s+listening\s+to",
+                "spotify_now_playing",
+            ),
+            (
+                r"(?:tell\s+me\s+)?what\s+is\s+currently\s+playing",
+                "spotify_now_playing",
+            ),
+            (
+                r"what\s+is\s+playing",
+                "spotify_now_playing",
+            ),
+            (
+                r"what\s+song\s+is\s+playing",
+                "spotify_now_playing",
+            ),
+        ]
+
+        for pattern, intent in spotify_patterns:
+            if re.fullmatch(pattern, match_text, re.IGNORECASE):
+                return {
+                    "intent": intent,
+                    "entities": {},
+                }
+
+        
+        # =========================================
+        # PLATFORM-SPECIFIC SEARCH
+        # =========================================
+
+        # Examples:
+        # search for A Fated Heart on YouTube
+        # find Python tutorials on YouTube
+        # search YouTube for Java concurrency
+        # search Google for Java concurrency
+
+        platform_pattern = re.fullmatch(
+            r"(?:search(?:\s+for)?|find(?:\s+me)?|look\s+for)"
+            r"\s+(.+?)\s+on\s+(youtube|google|bing|duckduckgo)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        reverse_platform_pattern = re.fullmatch(
+            r"(?:search|find)\s+"
+            r"(youtube|google|bing|duckduckgo)\s+for\s+(.+)",
+            normalized,
+            re.IGNORECASE,
+        )
+
+        if platform_pattern:
+            query = platform_pattern.group(1).strip().strip("\"'")
+            engine = platform_pattern.group(2).lower()
+
+            return {
+                "intent": "browser_search",
+                "entities": {
+                    "query": query,
+                    "engine": engine,
+                },
+            }
+
+        if reverse_platform_pattern:
+            engine = reverse_platform_pattern.group(1).lower()
+            query = reverse_platform_pattern.group(2).strip().strip("\"'")
+
+            return {
+                "intent": "browser_search",
+                "entities": {
+                    "query": query,
+                    "engine": engine,
+                },
+            }
         
         # =========================================
         # RESEARCH

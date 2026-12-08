@@ -26,11 +26,28 @@ GENERAL RULES:
 - Preserve the user's original intention.
 - Do not unnecessarily shorten or alter search queries.
 
-Required output format:
+OUTPUT FORMATS:
+
+For a single action, return:
 
 {
     "intent": "supported_intent",
     "entities": {}
+}
+
+For multiple independent actions, return:
+
+{
+    "tasks": [
+        {
+            "intent": "first_supported_intent",
+            "entities": {}
+        },
+        {
+            "intent": "second_supported_intent",
+            "entities": {}
+        }
+    ]
 }
 
 If you cannot understand or support a request:
@@ -206,14 +223,56 @@ SEARCH QUERY PRESERVATION:
 6. Do not remove the user's requested comparison or research objective.
 7. Do not invent additional requirements that the user did not mention.
 
+MULTIPLE ACTIONS:
+
+1. Identify every independent action requested by the user.
+2. Return each action as a separate task inside the tasks array.
+3. Preserve the exact order in which the user requested the actions.
+4. Give every task its own intent and entities object.
+5. Use only registered intents.
+6. Do not invent missing entities or capabilities.
+7. Do not split one action into multiple tasks just because
+   the user's sentence contains the word "and".
+8. If any requested action is unsupported or cannot be
+   interpreted reliably, return unknown instead of a partial list.
+9. Never return a multi-action response containing fewer
+   than two tasks.
+10. For a single action, retain the original single-task format.
+
+Examples:
+
+User: Open Firefox and check my laptop temperature
+
+{{
+    "tasks": [
+        {{
+            "intent": "open_application",
+            "entities": {{
+                "application": "Firefox"
+            }}
+        }},
+        {{
+            "intent": "temperature_status",
+            "entities": {{}}
+        }}
+    ]
+}}
+
+User: Check my CPU usage and memory usage
+
+If both intents are registered, return two ordered tasks.
+Do not invent an intent if either capability is unavailable.
+
 IMPORTANT:
 
 1. Select intents only from the registered intent list.
 2. Use the skill descriptions to understand available capabilities.
 3. Extract all information needed by the selected skill.
 4. Never invent unsupported actions.
-5. Return unknown only when no registered capability can handle the request.
-6. Return exactly one task in the required JSON format.
+5. Return unknown if any requested action is unsupported or cannot
+   be interpreted reliably.
+6. Return exactly one single-task object or one multi-task object,
+   following the appropriate output format above.
 """
 
     @classmethod

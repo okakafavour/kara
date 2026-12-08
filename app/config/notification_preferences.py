@@ -13,12 +13,10 @@ class NotificationPreferences:
         if db_path is None:
             data_directory = Path.home() / ".kara"
             data_directory.mkdir(parents=True, exist_ok=True)
-
             db_path = data_directory / "notification_preferences.db"
 
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-
         self._initialize_database()
 
     def _connect(self):
@@ -37,6 +35,7 @@ class NotificationPreferences:
                 "quiet_hours_enabled": "true",
                 "quiet_hours_start": self.DEFAULT_START,
                 "quiet_hours_end": self.DEFAULT_END,
+                "privacy_mode_enabled": "true",
             }
 
             for key, value in defaults.items():
@@ -97,6 +96,17 @@ class NotificationPreferences:
     def quiet_hours_end(self, value):
         self._validate_time(value)
         self._set("quiet_hours_end", value)
+
+    @property
+    def privacy_mode_enabled(self):
+        return self._get("privacy_mode_enabled") == "true"
+
+    @privacy_mode_enabled.setter
+    def privacy_mode_enabled(self, enabled):
+        self._set(
+            "privacy_mode_enabled",
+            str(bool(enabled)).lower(),
+        )
 
     @staticmethod
     def _validate_time(value):

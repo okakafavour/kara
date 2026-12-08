@@ -10,23 +10,51 @@ console = Console()
 
 
 class LLMReasoner:
-    """
-    Uses the LLM when the rule parser cannot
-    understand a command.
-
-    The LLM receives Kara's registered capabilities
-    and can only select supported intents.
-    """
-
     def __init__(self, capability_registry=None):
-
         console.log("[cyan]LLM Reasoner initialized[/cyan]")
 
         self.manager = LLMManager()
         self.registry = capability_registry
 
-    def reason(self, command: str) -> dict:
+    def _is_supported_task(self, task: dict) -> bool:
+        """Validate one task against Kara's registered capabilities."""
 
+        if not isinstance(task, dict):
+            return False
+
+        intent = task.get("intent")
+        entities = task.get("entities")
+
+        if not isinstance(intent, str) or not intent:
+            return False
+
+        if not isinstance(entities, dict):
+            return False
+
+        if self.registry is None:
+            return False
+
+        return self.registry.supports(intent)
+
+    def _validate_compound_task(self, response: dict) -> dict:
+        """Accept a compound task only when every action is valid."""
+
+        tasks = response.get("tasks")
+
+        if not isinstance(tasks, list) or len(tasks) < 2:
+            return {"intent": "unknown", "entities": {}}
+
+        for task in tasks:
+            if not self._is_supported_task(task):
+                console.log(
+                    "[yellow]Rejected compound request: "
+                    "invalid or unsupported action[/yellow]"
+                )
+                return {"intent": "unknown", "entities": {}}
+
+        return {"tasks": tasks}
+
+    def reason(self, command: str) -> dict:
         system_prompt = PromptBuilder.build_system_prompt(
             self.registry
         )
@@ -37,45 +65,25 @@ class LLMReasoner:
         )
 
         if not response.success:
-
             console.log(
                 f"[red]LLM request failed:[/red] {response.error}"
             )
-
-            return {
-                "intent": "unknown",
-                "entities": {},
-            }
+            return {"intent": "unknown", "entities": {}}
 
         task = LLMParser.parse(response.content)
 
         if not isinstance(task, dict):
+            return {"intent": "unknown", "entities": {}}
 
-            return {
-                "intent": "unknown",
-                "entities": {},
-            }
+        # Handle compound requests.
+        if "tasks" in task:
+            return self._validate_compound_task(task)
 
-        intent = task.get("intent", "unknown")
-
-        if not isinstance(intent, str):
-            return {
-                "intent": "unknown",
-                "entities": {},
-            }
-
-        if intent != "unknown":
-
-            if self.registry is None or not self.registry.supports(intent):
-
-                console.log(
-                    f"[yellow]Rejected unsupported intent:[/yellow] "
-                    f"{intent}"
-                )
-
-                return {
-                    "intent": "unknown",
-                    "entities": {},
-                }
+        # Preserve existing single-action behaviour.
+        if not self._is_supported_task(task):
+            console.log(
+                "[yellow]Rejected unsupported intent[/yellow]"
+            )
+            return {"intent": "unknown", "entities": {}}
 
         return task

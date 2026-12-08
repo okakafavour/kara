@@ -152,3 +152,118 @@ def test_does_not_suppress_identical_new_notifications():
 
     assert first is not None
     assert second is not None
+
+def test_privacy_mode_hides_whatsapp_message_body():
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=":memory:"
+    )
+    processor = NotificationProcessor(preferences=preferences)
+
+    result = processor.process({
+        "application": "WhatsApp",
+        "title": "John",
+        "body": "My private message",
+        "urgency": 1,
+    })
+
+    assert result["body"] == ""
+    assert "My private message" not in result["announcement"]
+    assert "WhatsApp" in result["announcement"]
+    assert "John" in result["announcement"]
+
+
+def test_privacy_mode_hides_telegram_message_body(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+    processor = NotificationProcessor(preferences=preferences)
+
+    result = processor.process({
+        "application": "Telegram",
+        "title": "Alice",
+        "body": "A confidential message",
+        "urgency": 1,
+    })
+
+    assert result["body"] == ""
+    assert "A confidential message" not in result["announcement"]
+
+
+def test_disabling_privacy_mode_allows_message_body(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+    preferences.privacy_mode_enabled = False
+
+    processor = NotificationProcessor(preferences=preferences)
+
+    result = processor.process({
+        "application": "WhatsApp",
+        "title": "John",
+        "body": "Hello, how are you?",
+        "urgency": 1,
+    })
+
+    assert result["body"] == "Hello, how are you?"
+    assert "Hello, how are you?" in result["announcement"]
+
+
+def test_privacy_mode_hides_firefox_notification_body(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+    processor = NotificationProcessor(preferences=preferences)
+
+    result = processor.process({
+        "application": "Firefox",
+        "title": "Fave",
+        "body": "Private WhatsApp message",
+        "urgency": 1,
+    })
+
+    assert result["body"] == ""
+    assert result["privacy_redacted"] is True
+    assert "Fave" in result["announcement"]
+    assert "Private WhatsApp message" not in result["announcement"]
+
+
+def test_disabling_privacy_mode_allows_firefox_notification_body(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+    preferences.privacy_mode_enabled = False
+
+    processor = NotificationProcessor(preferences=preferences)
+
+    result = processor.process({
+        "application": "Firefox",
+        "title": "Download complete",
+        "body": "Your file has been downloaded.",
+        "urgency": 1,
+    })
+
+    assert result["body"] == "Your file has been downloaded."
+    assert result["privacy_redacted"] is False
+
+
+    assert result["body"] == "Your file has been downloaded."
+    assert result["privacy_redacted"] is False
+    assert "Your file has been downloaded." in result["announcement"]
+
+def test_privacy_mode_hides_whatsapp_message_body(tmp_path):
+    from app.config.notification_preferences import NotificationPreferences
+
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+    processor = NotificationProcessor(preferences=preferences)

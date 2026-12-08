@@ -1,0 +1,174 @@
+
+from app.brain.brain import Brain
+
+
+def make_brain():
+    brain = Brain()
+    return brain
+
+
+def test_single_action_keeps_existing_format(monkeypatch):
+    brain = make_brain()
+
+    monkeypatch.setattr(
+        brain.rule_parser,
+        "parse",
+        lambda command: {
+            "intent": "open_application",
+            "entities": {"application": "firefox"},
+        },
+    )
+
+    result = brain.process("open firefox")
+
+    assert result == {
+        "intent": "open_application",
+        "entities": {"application": "firefox"},
+        "text": "open firefox",
+    }
+
+
+def test_multiple_actions_preserve_order(monkeypatch):
+    brain = make_brain()
+
+    command = "Open Firefox and check my laptop temperature"
+
+    monkeypatch.setattr(
+        brain.rule_parser,
+        "parse",
+        lambda command: {
+            "intent": "unknown",
+            "entities": {},
+        },
+    )
+
+    monkeypatch.setattr(
+        brain.reasoner,
+        "reason",
+        lambda command: {
+            "tasks": [
+                {
+                    "intent": "open_application",
+                    "entities": {"application": "firefox"},
+                },
+                {
+                    "intent": "temperature_status",
+                    "entities": {},
+                },
+            ]
+        },
+    )
+
+    result = brain.process(command)
+
+    assert result["intent"] == "multi_action"
+    assert len(result["tasks"]) == 2
+
+    assert result["tasks"][0]["intent"] == "open_application"
+    assert result["tasks"][1]["intent"] == "temperature_status"
+
+    assert result["text"] == command
+
+
+def test_unknown_command_keeps_existing_format(monkeypatch):
+    brain = make_brain()
+
+    monkeypatch.setattr(
+        brain.rule_parser,
+        "parse",
+        lambda command: {
+            "intent": "unknown",
+            "entities": {},
+        },
+    )
+
+    monkeypatch.setattr(
+        brain.reasoner,
+        "reason",
+        lambda command: {
+            "intent": "unknown",
+            "entities": {},
+        },
+    )
+
+    result = brain.process("do something unsupported")
+
+    assert result == {
+        "intent": "unknown",
+        "entities": {},
+        "text": "do something unsupported",
+    }
+
+def test_compound_command_is_sent_to_reasoner(monkeypatch):
+    brain = make_brain()
+
+    command = "Kara abeg, open Firefox and check my laptop temperature"
+
+    # RuleParser recognises only the temperature action.
+    monkeypatch.setattr(
+        brain.rule_parser,
+        "parse",
+        lambda command: {
+            "intent": "temperature_status",
+            "entities": {},
+        },
+    )
+
+    reasoner_calls = []
+
+    def fake_reasoner(command):
+        reasoner_calls.append(command)
+
+        return {
+            "tasks": [
+                {
+                    "intent": "open_application",
+                    "entities": {"application": "Firefox"},
+                },
+                {
+                    "intent": "temperature_status",
+                    "entities": {},
+                },
+            ]
+        }
+
+    monkeypatch.setattr(
+        brain.reasoner,
+        "reason",
+        fake_reasoner,
+    )
+
+    result = brain.process(command)
+
+    assert reasoner_calls == [command]
+    assert result["intent"] == "multi_action"
+    assert len(result["tasks"]) == 2
+
+
+def test_single_action_with_and_can_remain_single(monkeypatch):
+    brain = make_brain()
+
+    command = "Compare iPhone 12 and iPhone 13"
+
+    monkeypatch.setattr(
+        brain.rule_parser,
+        "parse",
+        lambda command: {
+            "intent": "browser_search",
+            "entities": {"query": command},
+        },
+    )
+
+    monkeypatch.setattr(
+        brain.reasoner,
+        "reason",
+        lambda command: {
+            "intent": "browser_search",
+            "entities": {"query": command},
+        },
+    )
+
+    result = brain.process(command)
+
+    assert result["intent"] == "browser_search"
+    assert result["entities"]["query"] == command

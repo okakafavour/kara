@@ -34,6 +34,10 @@ from app.system_care.window_resolver import WindowResolver
 from app.system_care.window_close_executor import WindowCloseExecutor
 from app.system_care.action_verifier import ActionVerifier
 from app.system_care.system_care_executor import SystemCareExecutor
+from app.speech.audio_recorder import AudioRecorder
+from app.speech.speech_recognizer import SpeechRecognizer
+from app.speech.naija_speech_recognizer import NaijaSpeechRecognizer
+from app.speech.speech_recognition_service import SpeechRecognitionService
 
 
 console = Console()
@@ -159,6 +163,14 @@ class KaraAssistant:
         # -----------------------------
 
         self.voice_alerter = VoiceAlerter()
+        self.audio_recorder = AudioRecorder()
+
+        self.speech_recognizer = SpeechRecognitionService(
+            naija_recognizer=NaijaSpeechRecognizer(
+                sample_rate=self.audio_recorder.sample_rate
+            ),
+            fallback_recognizer=SpeechRecognizer(),
+        )
 
         # -----------------------------
         # Proactive System Monitoring
@@ -296,39 +308,65 @@ class KaraAssistant:
         # Brain: Parse and Understand
         # =============================================
 
+        
         task = self.brain.process(command)
 
-        # =============================================
-        # Unknown Command
-        # =============================================
-
         if task["intent"] == "unknown":
-
             return (
-                "I don't understand that request yet, "
-                "or I don't currently have a capability "
-                "to perform it."
+                "I don't understand that request yet, or I don't currently "
+                "have a capability to perform it."
             )
-
-        # =============================================
-        # WhatsApp Command
-        # =============================================
 
         if task["intent"] == "send_whatsapp_message":
             return self._handle_whatsapp_message(task)
 
-        # =============================================
-        # System-care Command
-        # =============================================
-
         if task["intent"] == "close_process":
             return self._handle_close_process(task)
 
-        # =============================================
-        # Resolve Context
-        # =============================================
+        if task["intent"] == "multi_action":
+            tasks = task.get("tasks")
 
-        task = self.context_resolver.resolve(task)
+            if (
+                not isinstance(tasks, list)
+                or len(tasks) < 2
+                or not all(
+                    isinstance(item, dict)
+                    and isinstance(item.get("intent"), str)
+                    and isinstance(item.get("entities"), dict)
+                    for item in tasks
+                )
+            ):
+                return "I couldn't safely interpret all the requested actions."
+
+            protected_intents = {
+                "send_whatsapp_message",
+                "close_process",
+            }
+
+            if any(
+                item["intent"] in protected_intents
+                for item in tasks
+            ):
+                return (
+                    "I can't combine WhatsApp messaging or process-closing "
+                    "actions with other actions yet. Please issue that action "
+                    "separately."
+                )
+
+            resolved_tasks = [
+                self.context_resolver.resolve(item)
+                for item in tasks
+            ]
+
+            task = {
+                "intent": "multi_action",
+                "tasks": resolved_tasks,
+                "text": command,
+            }
+
+        else:
+            task = self.context_resolver.resolve(task)
+
 
         # =============================================
         # Create Execution Plan
@@ -704,6 +742,7 @@ class KaraAssistant:
     # Interactive Interface
     # =================================================
 
+    
     def start(self):
 
         try:
@@ -712,14 +751,55 @@ class KaraAssistant:
             self.notification_service.start()
 
             console.print("\n[bold magenta]Kara is ready![/bold magenta]")
-            console.print(
-                "[dim]Type 'exit' or 'quit' to close Kara.[/dim]\n"
-            )
+            console.print("[cyan]T[/cyan] - Type a command")
+            console.print("[cyan]V[/cyan] - Voice command")
+            console.print("[cyan]Q[/cyan] - Quit\n")
 
             while True:
 
                 try:
-                    command = input("kara > ").strip()
+                    mode = input("kara [T/V/Q] > ").strip().lower()
+
+                    if mode == "q":
+                        console.print("[yellow]Goodbye![/yellow]")
+                        break
+
+                    if mode == "t":
+                        command = input("Command > ").strip()
+                        speak_response = False
+
+                    elif mode == "v":
+                        console.print(
+                            "\n[bold green]Listening...[/bold green] "
+                            "Speak now (8 seconds).\n"
+                        )
+
+                        audio = self.audio_recorder.record(
+                            duration=8
+                        )
+
+                        command = self.speech_recognizer.transcribe(
+                            audio
+                        )
+
+                        if not command:
+                            console.print(
+                                "[yellow]I couldn't understand that. "
+                                "Please try again.[/yellow]\n"
+                            )
+                            continue
+
+                        console.print(
+                            f"[dim]You said: {command}[/dim]\n"
+                        )
+
+                        speak_response = True
+
+                    else:
+                        console.print(
+                            "[yellow]Choose T, V, or Q.[/yellow]\n"
+                        )
+                        continue
 
                     if not command:
                         continue
@@ -735,6 +815,11 @@ class KaraAssistant:
                             f"\n[cyan]Kara:[/cyan] {response}\n"
                         )
 
+                        if speak_response:
+                            self.voice_alerter.announce_text(
+                                response
+                            )
+
                 except KeyboardInterrupt:
                     console.print("\n[yellow]Kara stopped.[/yellow]")
                     break
@@ -748,4 +833,5 @@ class KaraAssistant:
         finally:
             self.system_monitor.stop()
             self.notification_service.stop()
+            self.skill_manager.close()
             self.voice_alerter.close()

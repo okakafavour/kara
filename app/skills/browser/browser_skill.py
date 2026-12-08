@@ -18,6 +18,20 @@ class BrowserSkill(BaseSkill):
     Playwright remains available for advanced automation.
     """
 
+    SEARCH_URLS = {
+        "google": "https://www.google.com/search",
+        "bing": "https://www.bing.com/search",
+        "duckduckgo": "https://duckduckgo.com/",
+        "youtube": "https://www.youtube.com/results",
+    }
+
+    SEARCH_DISPLAY_NAMES = {
+        "google": "Google",
+        "bing": "Bing",
+        "duckduckgo": "DuckDuckGo",
+        "youtube": "YouTube",
+    }
+
     def __init__(self):
         self.browser = BrowserEngine()
         self.launcher = shutil.which("xdg-open")
@@ -30,13 +44,14 @@ class BrowserSkill(BaseSkill):
     def description(self) -> str:
         return (
             "Handles general web research and browser navigation. "
-            "Can search the internet for information, product prices, "
-            "product comparisons, reviews, recommendations, tutorials, "
+            "Can search Google, Bing, DuckDuckGo, and YouTube. "
+            "Can find videos, movies, tutorials, music videos, "
+            "product prices, comparisons, reviews, recommendations, "
             "courses, explanations, current events, news, and answers "
             "to factual questions. "
-            "Use browser_search whenever the user asks a question "
-            "that can be answered by finding information on the web. "
-            "Preserve the user's complete search intention in the query. "
+            "Preserve the user's requested search platform and "
+            "complete search intention. "
+            "Use Google by default when no platform is specified. "
             "Can also open websites directly using browser_open."
         )
 
@@ -76,6 +91,30 @@ class BrowserSkill(BaseSkill):
         return True
 
     # -------------------------------------------------
+    # Build Search URL
+    # -------------------------------------------------
+
+    def build_search_url(self, query: str, engine: str) -> str:
+        """
+        Build a search URL for the requested platform.
+        """
+
+        if engine not in self.SEARCH_URLS:
+            raise ValueError(
+                f"Search engine '{engine}' is not supported."
+            )
+
+        query_parameter = (
+            "search_query" if engine == "youtube" else "q"
+        )
+
+        return (
+            self.SEARCH_URLS[engine]
+            + "?"
+            + urlencode({query_parameter: query})
+        )
+
+    # -------------------------------------------------
     # Execute
     # -------------------------------------------------
 
@@ -104,7 +143,7 @@ class BrowserSkill(BaseSkill):
                 return f"Could not open website: {error}"
 
         # ---------------------------------------------
-        # Search Web
+        # Search Platform
         # ---------------------------------------------
 
         if intent == "browser_search":
@@ -118,27 +157,26 @@ class BrowserSkill(BaseSkill):
 
             engine = entities.get("engine", "google")
 
-            search_urls = {
-                "google": "https://www.google.com/search",
-                "bing": "https://www.bing.com/search",
-                "duckduckgo": "https://duckduckgo.com/",
-            }
+            if not isinstance(engine, str):
+                return "The requested search platform is invalid."
 
-            if engine not in search_urls:
+            engine = engine.strip().lower()
+
+            if engine not in self.SEARCH_URLS:
                 return f"Search engine '{engine}' is not supported."
 
-            url = (
-                search_urls[engine]
-                + "?"
-                + urlencode({"q": query})
-            )
-
             try:
+                url = self.build_search_url(query, engine)
+
                 self.open_url(url)
 
-                return f'Searched {engine.title()} for "{query}".'
+                display_name = self.SEARCH_DISPLAY_NAMES[engine]
 
-            except (OSError, RuntimeError) as error:
+                return (
+                    f'Searched {display_name} for "{query}".'
+                )
+
+            except (OSError, RuntimeError, ValueError) as error:
                 return f"Search failed: {error}"
 
         # ---------------------------------------------

@@ -121,3 +121,31 @@ def test_preferences_survive_restart(tmp_path):
     second = NotificationPreferences(db_path=database)
 
     assert second.quiet_hours_enabled is False
+
+def test_privacy_mode_is_enabled_by_default(tmp_path):
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+
+    assert preferences.privacy_mode_enabled is True
+
+
+def test_privacy_mode_can_be_disabled(tmp_path):
+    preferences = NotificationPreferences(
+        db_path=tmp_path / "preferences.db"
+    )
+
+    preferences.privacy_mode_enabled = False
+
+    assert preferences.privacy_mode_enabled is False
+
+
+def test_privacy_mode_setting_survives_restart(tmp_path):
+    database = tmp_path / "preferences.db"
+
+    first = NotificationPreferences(db_path=database)
+    first.privacy_mode_enabled = False
+
+    second = NotificationPreferences(db_path=database)
+
+    assert second.privacy_mode_enabled is False

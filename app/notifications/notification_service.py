@@ -15,7 +15,9 @@ class NotificationService:
         self.on_priority_announcement = on_priority_announcement
         self.preferences = preferences
 
-        self.processor = NotificationProcessor()
+        self.processor = NotificationProcessor(
+            preferences=preferences
+        )
 
         self.listener = NotificationListener(
             on_notification=self.handle_notification
