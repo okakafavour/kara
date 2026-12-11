@@ -226,18 +226,63 @@ SEARCH QUERY PRESERVATION:
 MULTIPLE ACTIONS:
 
 1. Identify every independent action requested by the user.
-2. Return each action as a separate task inside the tasks array.
-3. Preserve the exact order in which the user requested the actions.
-4. Give every task its own intent and entities object.
-5. Use only registered intents.
-6. Do not invent missing entities or capabilities.
-7. Do not split one action into multiple tasks just because
+
+2. A shared action verb can apply to multiple targets.
+   When those targets represent separate registered capabilities,
+   create one task for each capability.
+
+3. Do not require the user to repeat the action verb for every target.
+
+4. Examples of shared action verbs:
+
+   User: Check my battery and memory
+
+   If both capabilities are registered, return:
+
+   {{
+       "tasks": [
+           {{
+               "intent": "battery_status",
+               "entities": {{}}
+           }},
+           {{
+               "intent": "memory_status",
+               "entities": {{}}
+           }}
+       ]
+   }}
+
+   User: Check my CPU and temperature
+
+   If both capabilities are registered, return two ordered tasks
+   using their corresponding supported intents.
+
+5. Preserve the order in which the user requested the targets.
+
+6. Do not split one action into multiple tasks just because
    the user's sentence contains the word "and".
-8. If any requested action is unsupported or cannot be
+
+   Example:
+
+   User: Compare iPhone 12 and iPhone 13
+
+   This is ONE browser_search action, not two separate tasks.
+
+7. Distinguish between:
+
+   - Multiple targets belonging to one action.
+   - Multiple independent actions.
+   - Multiple targets that map to separate registered capabilities.
+
+8. Use only registered intents.
+
+9. If any requested capability is unsupported or cannot be
    interpreted reliably, return unknown instead of a partial list.
-9. Never return a multi-action response containing fewer
-   than two tasks.
-10. For a single action, retain the original single-task format.
+
+10. Never return a multi-action response containing fewer
+    than two tasks.
+
+11. For a single action, retain the original single-task format.
 
 Examples:
 

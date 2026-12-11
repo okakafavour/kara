@@ -12,7 +12,7 @@ def create_assistant():
 def test_monitor_starts_and_stops_on_normal_exit():
     assistant = create_assistant()
 
-    with patch("builtins.input", return_value="exit"):
+    with patch("builtins.input", return_value="q"):
         with patch("app.assistant.assistant.console.print"):
             assistant.start()
 

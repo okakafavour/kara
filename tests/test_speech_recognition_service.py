@@ -60,3 +60,56 @@ def test_empty_audio_skips_both_recognizers():
 
     naija.transcribe.assert_not_called()
     fallback.transcribe.assert_not_called()
+
+def test_normalizes_cara_at_start_as_kara():
+    naija = Mock()
+    fallback = Mock()
+
+    naija.transcribe.return_value = (
+        "cara, abeg, open firefox"
+    )
+
+    service = SpeechRecognitionService(naija, fallback)
+
+    result = service.transcribe([0.1, 0.2])
+
+    assert result == "Kara, abeg, open firefox"
+
+
+def test_preserves_correct_kara_wake_name():
+    naija = Mock()
+    fallback = Mock()
+
+    naija.transcribe.return_value = "Kara, open firefox"
+
+    service = SpeechRecognitionService(naija, fallback)
+
+    result = service.transcribe([0.1, 0.2])
+
+    assert result == "Kara, open firefox"
+
+
+def test_does_not_replace_cara_inside_sentence():
+    naija = Mock()
+    fallback = Mock()
+
+    naija.transcribe.return_value = "the cara is open"
+
+    service = SpeechRecognitionService(naija, fallback)
+
+    result = service.transcribe([0.1, 0.2])
+
+    assert result == "the cara is open"
+
+
+def test_does_not_change_commands_without_wake_name():
+    naija = Mock()
+    fallback = Mock()
+
+    naija.transcribe.return_value = "open firefox"
+
+    service = SpeechRecognitionService(naija, fallback)
+
+    result = service.transcribe([0.1, 0.2])
+
+    assert result == "open firefox"

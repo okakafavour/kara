@@ -1,4 +1,3 @@
-
 from ollama import Client
 
 from app.llm.models import LLMRequest, LLMResponse
@@ -18,7 +17,7 @@ class LLMClient:
 
     def generate(self, request: LLMRequest) -> LLMResponse:
         """
-        Send a prompt directly to the configured Ollama model.
+        Send the system prompt, conversation history, and current prompt.
         """
 
         try:
@@ -27,18 +26,23 @@ class LLMClient:
                 or PromptBuilder.SYSTEM_PROMPT
             )
 
+            messages = [
+                {
+                    "role": "system",
+                    "content": system_prompt,
+                }
+            ]
+
+            messages.extend(request.conversation_history)
+
+            messages.append({
+                "role": "user",
+                "content": request.prompt,
+            })
+
             response = self.client.chat(
                 model=request.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": system_prompt,
-                    },
-                    {
-                        "role": "user",
-                        "content": request.prompt,
-                    },
-                ],
+                messages=messages,
                 format="json",
             )
 

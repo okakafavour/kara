@@ -55,12 +55,17 @@ class ResearchRuleParserTests(unittest.TestCase):
             command,
         )
 
-    def test_existing_browser_search_remains_unknown(self):
+    def test_google_search_remains_browser_search(self):
         result = self.parser.parse(
             "Search Google for Python tutorials"
         )
 
-        self.assertEqual(result["intent"], "unknown")
+        self.assertEqual(result["intent"], "browser_search")
+        self.assertEqual(result["entities"]["engine"], "google")
+        self.assertEqual(
+            result["entities"]["query"],
+            "Python tutorials",
+    )
 
     def test_application_command_is_unchanged(self):
         result = self.parser.parse("Launch Firefox")

@@ -54,14 +54,21 @@ class LLMReasoner:
 
         return {"tasks": tasks}
 
-    def reason(self, command: str) -> dict:
+    def reason(self, command: str, context=None) -> dict:
         system_prompt = PromptBuilder.build_system_prompt(
             self.registry
+        )
+
+        conversation_history = (
+            context.get_previous_messages()
+            if context is not None
+            else []
         )
 
         response = self.manager.ask(
             PromptBuilder.user_prompt(command),
             system_prompt=system_prompt,
+            conversation_history=conversation_history,
         )
 
         if not response.success:

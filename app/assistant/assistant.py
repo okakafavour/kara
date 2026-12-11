@@ -220,6 +220,31 @@ class KaraAssistant:
     # =================================================
 
     def process(self, command: str):
+        """
+        Record the conversation and delegate command processing.
+        """
+
+        command = command.strip()
+
+        if not command:
+            return "Please enter a command."
+
+        context = getattr(self, "context", None)
+
+        if context is not None:
+            context.add_message(command, role="user")
+
+        response = self._process_command(command)
+
+        if context is not None and isinstance(response, str) and response.strip():
+            context.add_message(response, role="assistant")
+
+        return response
+
+    def _process_command(self, command: str):
+        """
+        Handle the existing command-processing pipeline.
+        """
 
         command = command.strip()
 
@@ -309,7 +334,10 @@ class KaraAssistant:
         # =============================================
 
         
-        task = self.brain.process(command)
+        task = self.brain.process(
+            command,
+            context=getattr(self, "context", None),
+        )
 
         if task["intent"] == "unknown":
             return (
@@ -744,11 +772,22 @@ class KaraAssistant:
 
     
     def start(self):
+        voice_alerter = getattr(self, "voice_alerter", None)
+        system_monitor = getattr(self, "system_monitor", None)
+        notification_service = getattr(
+            self, "notification_service", None
+        )
+        skill_manager = getattr(self, "skill_manager", None)
 
         try:
-            self.voice_alerter.start()
-            self.system_monitor.start()
-            self.notification_service.start()
+            if voice_alerter is not None:
+                voice_alerter.start()
+
+            if system_monitor is not None:
+                system_monitor.start()
+
+            if notification_service is not None:
+                notification_service.start()
 
             console.print("\n[bold magenta]Kara is ready![/bold magenta]")
             console.print("[cyan]T[/cyan] - Type a command")
@@ -771,12 +810,10 @@ class KaraAssistant:
                     elif mode == "v":
                         console.print(
                             "\n[bold green]Listening...[/bold green] "
-                            "Speak now (8 seconds).\n"
+                            "Speak now.\n"
                         )
 
-                        audio = self.audio_recorder.record(
-                            duration=8
-                        )
+                        audio = self.audio_recorder.record_until_silence()
 
                         command = self.speech_recognizer.transcribe(
                             audio
@@ -816,9 +853,8 @@ class KaraAssistant:
                         )
 
                         if speak_response:
-                            self.voice_alerter.announce_text(
-                                response
-                            )
+                            if voice_alerter is not None:
+                                voice_alerter.announce_text(response)
 
                 except KeyboardInterrupt:
                     console.print("\n[yellow]Kara stopped.[/yellow]")
@@ -831,7 +867,14 @@ class KaraAssistant:
                     )
 
         finally:
-            self.system_monitor.stop()
-            self.notification_service.stop()
-            self.skill_manager.close()
-            self.voice_alerter.close()
+            if system_monitor is not None:
+                system_monitor.stop()
+
+            if notification_service is not None:
+                notification_service.stop()
+
+            if skill_manager is not None:
+                skill_manager.close()
+
+            if voice_alerter is not None:
+                voice_alerter.close()

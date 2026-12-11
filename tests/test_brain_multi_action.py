@@ -172,3 +172,43 @@ def test_single_action_with_and_can_remain_single(monkeypatch):
 
     assert result["intent"] == "browser_search"
     assert result["entities"]["query"] == command
+
+def test_shared_action_verb_with_multiple_targets_uses_reasoner(monkeypatch):
+    brain = make_brain()
+
+    command = "cara, please check my battery and memory"
+
+    reasoner_calls = []
+
+    def fake_reasoner(received_command):
+        reasoner_calls.append(received_command)
+
+        return {
+            "tasks": [
+                {
+                    "intent": "battery_status",
+                    "entities": {},
+                },
+                {
+                    "intent": "memory_status",
+                    "entities": {},
+                },
+            ]
+        }
+
+    monkeypatch.setattr(
+        brain.reasoner,
+        "reason",
+        fake_reasoner,
+    )
+
+    result = brain.process(command)
+
+    assert reasoner_calls == [command]
+    assert result["intent"] == "multi_action"
+    assert [
+        task["intent"] for task in result["tasks"]
+    ] == [
+        "battery_status",
+        "memory_status",
+    ]

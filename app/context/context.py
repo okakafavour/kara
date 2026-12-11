@@ -11,8 +11,11 @@ class ContextManager:
 
     # ---------- Conversation ----------
 
-    def add_message(self, message: str):
-        self.context.conversation.append(message)
+    def add_message(self, message: str, role: str = "user"):
+        self.context.conversation.append({
+            "role": role,
+            "content": message,
+        })
 
         # Keep only the last 20 messages
         self.context.conversation = self.context.conversation[-20:]
@@ -60,3 +63,19 @@ class ContextManager:
 
     def clear_working_memory(self):
         self.context.working_memory.clear()
+
+    def get_conversation(self):
+        return self.context.conversation
+
+    def get_previous_messages(self):
+        """
+        Return conversation history without the latest user message.
+
+        The latest user message is the command currently being processed.
+        """
+        messages = self.context.conversation.copy()
+
+        if messages and messages[-1].get("role") == "user":
+            messages.pop()
+
+        return messages

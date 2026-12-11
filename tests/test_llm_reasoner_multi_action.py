@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from app.brain.llm_reasoner import LLMReasoner
 from app.llm.parser import LLMParser
 from app.llm.prompts import PromptBuilder
+from app.context.context import ContextManager
 
 
 class FakeRegistry:
@@ -85,3 +86,38 @@ def test_rejects_entire_compound_task_if_one_intent_is_unsupported(monkeypatch):
         "intent": "unknown",
         "entities": {},
     }
+
+def test_reasoner_passes_previous_conversation_to_manager(monkeypatch):
+    reasoner = make_reasoner(
+        monkeypatch,
+        {
+            "intent": "open_application",
+            "entities": {"application": "firefox"},
+        },
+    )
+
+    context = ContextManager()
+    context.add_message("Open Firefox", role="user")
+    context.add_message("Firefox is open.", role="assistant")
+    context.add_message("Open it again", role="user")
+
+    captured = {}
+
+    def fake_ask(prompt, **kwargs):
+        captured.update(kwargs)
+
+        return SimpleNamespace(
+            success=True,
+            error=None,
+            content="test response",
+        )
+
+    monkeypatch.setattr(reasoner.manager, "ask", fake_ask)
+
+    result = reasoner.reason("Open it again", context=context)
+
+    assert result["intent"] == "open_application"
+    assert captured["conversation_history"] == [
+        {"role": "user", "content": "Open Firefox"},
+        {"role": "assistant", "content": "Firefox is open."},
+    ]

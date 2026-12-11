@@ -73,7 +73,13 @@ class Brain:
 
         return action_clauses >= 2
 
-    def process(self, command: str) -> dict:
+    def _reason(self, command: str, context=None) -> dict:
+        if context is None:
+            return self.reasoner.reason(command)
+
+        return self.reasoner.reason(command, context=context)
+
+    def process(self, command: str, context=None) -> dict:
         command = command.strip()
 
         if not command:
@@ -85,13 +91,13 @@ class Brain:
 
         # Potential compound commands go to the LLM first.
         if self._might_be_compound(command):
-            task = self.reasoner.reason(command)
+            task = self._reason(command, context=context)
 
         else:
             task = self.rule_parser.parse(command)
 
             if task.get("intent") == "unknown":
-                task = self.reasoner.reason(command)
+                task = self._reason(command, context=context)
 
         # Handle compound requests.
         if "tasks" in task:
