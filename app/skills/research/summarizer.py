@@ -3,6 +3,7 @@ import json
 
 from app.llm.manager import LLMManager
 from app.llm.parser import LLMParser
+from app.llm.tasks import LLMTask
 
 from app.skills.research.models import ResearchDocument
 from app.skills.research.evidence_selector import ResearchEvidenceSelector
@@ -73,8 +74,13 @@ Do not include Markdown code fences.
 """
 
     def __init__(self, manager=None, selector=None):
-        self.manager = manager or LLMManager()
-        self.selector = selector or ResearchEvidenceSelector()
+        self.manager = (
+            manager if manager is not None else LLMManager()
+        )
+        self.selector = (
+            selector if selector is not None
+            else ResearchEvidenceSelector()
+        )
 
     def summarize(self, document: ResearchDocument) -> dict:
         """
@@ -89,7 +95,10 @@ Do not include Markdown code fences.
                 "Summarizer requires a ResearchDocument."
             )
 
-        if not isinstance(document.query, str) or not document.query.strip():
+        if (
+            not isinstance(document.query, str)
+            or not document.query.strip()
+        ):
             raise ValueError("Research query cannot be empty.")
 
         if not document.evidence:
@@ -103,7 +112,7 @@ Do not include Markdown code fences.
             max_per_source=3,
         )
 
-        # Prepare the selected evidence while preserving original IDs.
+        # Prepare selected evidence while preserving original IDs.
         prepared_data = self._prepare_evidence(selected_evidence)
         prepared_data["query"] = document.query
 
@@ -113,6 +122,7 @@ Do not include Markdown code fences.
         response = self.manager.ask(
             json.dumps(prepared_data, ensure_ascii=False),
             system_prompt=self.SYSTEM_PROMPT,
+            task=LLMTask.RESEARCH_SUMMARIZATION,
         )
 
         if not response.success:
@@ -209,7 +219,10 @@ Do not include Markdown code fences.
             claim_text = claim.get("text")
             evidence_ids = claim.get("evidence_ids", [])
 
-            if not isinstance(claim_text, str) or not claim_text.strip():
+            if (
+                not isinstance(claim_text, str)
+                or not claim_text.strip()
+            ):
                 continue
 
             if not isinstance(evidence_ids, list):

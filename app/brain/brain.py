@@ -35,21 +35,26 @@ class Brain:
         "calculate", "convert", "summarize", "explain",
     }
 
-    def __init__(self, capability_registry=None):
+    def __init__(self, capability_registry=None, llm_manager=None):
         console.log("[green]Brain initialized[/green]")
 
         self.rule_parser = RuleParser()
         self.reasoner = LLMReasoner(
-            capability_registry=capability_registry
+            capability_registry=capability_registry,
+            manager=llm_manager,
         )
+
 
     def _might_be_compound(self, command: str) -> bool:
         """
-        Detect whether a command contains multiple action clauses.
+        Detect potential compound requests.
 
-        This does not split or interpret the command.
-        It only decides whether the complete command
-        should be sent to the LLM first.
+        Handles both:
+        - Separate action clauses: open Firefox and check temperature.
+        - Shared action verbs: check CPU and memory.
+
+        Detection only routes the complete request to the LLM.
+        It does not decide how many tasks should execute.
         """
 
         clauses = re.split(
@@ -71,7 +76,35 @@ class Brain:
             if words.intersection(self.ACTION_VERBS):
                 action_clauses += 1
 
-        return action_clauses >= 2
+        # Independent action clauses.
+        if action_clauses >= 2:
+            return True
+
+        # Shared action verb: the first clause contains the
+        # operation, while the following clause supplies
+        # another target without repeating that operation.
+        first_words = set(
+            re.findall(r"\b[a-z]+\b", clauses[0].lower())
+        )
+
+        if not first_words.intersection(self.ACTION_VERBS):
+            return False
+
+        target_stop_words = {
+            "my", "the", "a", "an", "and", "then",
+            "also", "me", "please", "kara",
+        }
+
+        for clause in clauses[1:]:
+            target_words = set(
+                re.findall(r"\b[a-z]+\b", clause.lower())
+            )
+
+            if target_words - target_stop_words:
+                return True
+
+        return False
+
 
     def _reason(self, command: str, context=None) -> dict:
         if context is None:

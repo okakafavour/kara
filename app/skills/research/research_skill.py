@@ -29,14 +29,19 @@ class ResearchSkill(BaseSkill):
         summarizer=None,
         validator=None,
         claim_evidence_validator=None,
+        llm_manager=None,
     ):
         self.provider = provider or BraveSearchProvider()
         self.analyzer = analyzer or SourceAnalyzer()
-        self.summarizer = summarizer or ResearchSummarizer()
+
+        self.summarizer = summarizer or ResearchSummarizer(
+            manager=llm_manager
+        )
 
         self.validator = validator or ResearchValidator(
             claim_evidence_validator=(
-                claim_evidence_validator or ClaimEvidenceValidator()
+                claim_evidence_validator
+                or ClaimEvidenceValidator(manager=llm_manager)
             )
         )
 

@@ -1,3 +1,4 @@
+
 from rich.console import Console
 
 from app.monitoring.alert_manager import AlertManager
@@ -34,10 +35,20 @@ from app.system_care.window_resolver import WindowResolver
 from app.system_care.window_close_executor import WindowCloseExecutor
 from app.system_care.action_verifier import ActionVerifier
 from app.system_care.system_care_executor import SystemCareExecutor
+
 from app.speech.audio_recorder import AudioRecorder
 from app.speech.speech_recognizer import SpeechRecognizer
 from app.speech.naija_speech_recognizer import NaijaSpeechRecognizer
 from app.speech.speech_recognition_service import SpeechRecognitionService
+
+from app.llm.manager import LLMManager
+from app.assistant.conversational_responder import (
+    ConversationalResponder,
+)
+from app.agent.orchestrator import AgentOrchestrator
+
+from app.objectives.repository import ObjectiveRepository
+from app.objectives.service import ObjectiveService
 
 
 console = Console()
@@ -48,8 +59,8 @@ class KaraAssistant:
     Kara's main entry point.
 
     Coordinates reasoning, capabilities, planning,
-    decisions, execution, conversation state, system care,
-    and intelligent desktop notifications.
+    decisions, execution, durable objectives, conversation state,
+    system care, conversational responses, and notifications.
     """
 
     def __init__(self):
@@ -73,11 +84,26 @@ class KaraAssistant:
         )
 
         # -----------------------------
+        # Shared LLM Manager
+        # -----------------------------
+
+        self.llm_manager = LLMManager()
+
+        # -----------------------------
+        # Conversational Response
+        # -----------------------------
+
+        self.conversational_responder = ConversationalResponder(
+            llm_manager=self.llm_manager
+        )
+
+        # -----------------------------
         # Skills and Capabilities
         # -----------------------------
 
         self.skill_manager = SkillManager(
-            project_context=self.project_context
+            project_context=self.project_context,
+            llm_manager=self.llm_manager,
         )
 
         # -----------------------------
@@ -85,7 +111,8 @@ class KaraAssistant:
         # -----------------------------
 
         self.brain = Brain(
-            capability_registry=self.skill_manager.registry
+            capability_registry=self.skill_manager.registry,
+            llm_manager=self.llm_manager,
         )
 
         # -----------------------------
@@ -125,6 +152,19 @@ class KaraAssistant:
         )
 
         # -----------------------------
+        # Durable Objective Lifecycle
+        # -----------------------------
+
+        self.objective_repository = ObjectiveRepository()
+
+        self.objective_service = ObjectiveService(
+            repository=self.objective_repository,
+            execution_engine=self.execution_engine,
+            conversation=self.conversation,
+            formatter=self.formatter,
+        )
+
+        # -----------------------------
         # User-Approved System Care
         # -----------------------------
 
@@ -132,8 +172,6 @@ class KaraAssistant:
 
         self.process_resolver = ProcessResolver()
 
-        # Share these instances between the executor
-        # and verifier.
         self.process_validator = ProcessValidator()
         self.window_resolver = WindowResolver()
 
@@ -154,8 +192,6 @@ class KaraAssistant:
         # Notification Preferences
         # -----------------------------
 
-        # One shared preferences instance controls
-        # both system alerts and desktop notifications.
         self.notification_preferences = NotificationPreferences()
 
         # -----------------------------
@@ -224,6 +260,9 @@ class KaraAssistant:
         Record the conversation and delegate command processing.
         """
 
+        if not isinstance(command, str):
+            return "Please enter a valid command."
+
         command = command.strip()
 
         if not command:
@@ -236,14 +275,19 @@ class KaraAssistant:
 
         response = self._process_command(command)
 
-        if context is not None and isinstance(response, str) and response.strip():
+        if (
+            context is not None
+            and isinstance(response, str)
+            and response.strip()
+        ):
             context.add_message(response, role="assistant")
 
         return response
 
     def _process_command(self, command: str):
         """
-        Handle the existing command-processing pipeline.
+        Handle conversation replies and delegate new requests
+        to the AgentOrchestrator.
         """
 
         command = command.strip()
@@ -304,7 +348,39 @@ class KaraAssistant:
                     return self._handle_whatsapp_approval()
 
                 # -------------------------------------
-                # Ordinary execution-plan confirmation
+                # Durable objective approval
+                # -------------------------------------
+
+                metadata = pending.metadata or {}
+
+                objective_id = metadata.get("objective_id")
+                approval_id = metadata.get("approval_id")
+                approval_type = metadata.get("approval_type")
+
+                if objective_id and approval_id:
+
+                    # Execution-level approvals require a step-aware
+                    # resume implementation. Never replay the whole plan.
+                    if approval_type == "execution":
+                        return (
+                            "This action requires an execution-level "
+                            "approval that Kara cannot safely resume yet. "
+                            "The objective remains awaiting approval."
+                        )
+
+                    if self.objective_service is None:
+                        return "The objective service is unavailable."
+
+                    # Clear the pending conversation before resuming.
+                    self.conversation.confirm_pending()
+
+                    return self.objective_service.resume_approved(
+                        objective_id=objective_id,
+                        approval_id=approval_id,
+                    )
+
+                # -------------------------------------
+                # Legacy ordinary confirmation
                 # -------------------------------------
 
                 plan = self.conversation.confirm()
@@ -320,6 +396,10 @@ class KaraAssistant:
 
                 pending = self.conversation.pending()
 
+                # -------------------------------------
+                # System-care rejection
+                # -------------------------------------
+
                 if (
                     pending is not None
                     and pending.action
@@ -327,112 +407,115 @@ class KaraAssistant:
                 ):
                     return self._reject_system_care_proposal()
 
+                # -------------------------------------
+                # Durable objective rejection
+                # -------------------------------------
+
+                if pending is not None:
+
+                    metadata = pending.metadata or {}
+
+                    objective_id = metadata.get("objective_id")
+                    approval_id = metadata.get("approval_id")
+
+                    if objective_id and approval_id:
+
+                        if self.objective_service is None:
+                            return "The objective service is unavailable."
+
+                        self.conversation.confirm_pending()
+
+                        return self.objective_service.reject(
+                            objective_id=objective_id,
+                            approval_id=approval_id,
+                        )
+
+                # -------------------------------------
+                # Legacy ordinary rejection
+                # -------------------------------------
+
                 return self.conversation.reject()
 
         # =============================================
-        # Brain: Parse and Understand
+        # Agent Orchestrator
         # =============================================
 
-        
-        task = self.brain.process(
+        return self._get_agent_orchestrator().process(
             command,
             context=getattr(self, "context", None),
         )
 
-        if task["intent"] == "unknown":
-            return (
-                "I don't understand that request yet, or I don't currently "
-                "have a capability to perform it."
-            )
+    # =================================================
+    # Agent Orchestrator
+    # =================================================
 
-        if task["intent"] == "send_whatsapp_message":
-            return self._handle_whatsapp_message(task)
+    def _get_agent_orchestrator(self):
+        """
+        Lazily construct the orchestrator.
 
-        if task["intent"] == "close_process":
-            return self._handle_close_process(task)
+        Protected actions retain their dedicated safety handlers.
+        Ordinary objectives use the durable ObjectiveService.
+        """
 
-        if task["intent"] == "multi_action":
-            tasks = task.get("tasks")
-
-            if (
-                not isinstance(tasks, list)
-                or len(tasks) < 2
-                or not all(
-                    isinstance(item, dict)
-                    and isinstance(item.get("intent"), str)
-                    and isinstance(item.get("entities"), dict)
-                    for item in tasks
-                )
-            ):
-                return "I couldn't safely interpret all the requested actions."
-
-            protected_intents = {
-                "send_whatsapp_message",
-                "close_process",
-            }
-
-            if any(
-                item["intent"] in protected_intents
-                for item in tasks
-            ):
-                return (
-                    "I can't combine WhatsApp messaging or process-closing "
-                    "actions with other actions yet. Please issue that action "
-                    "separately."
-                )
-
-            resolved_tasks = [
-                self.context_resolver.resolve(item)
-                for item in tasks
-            ]
-
-            task = {
-                "intent": "multi_action",
-                "tasks": resolved_tasks,
-                "text": command,
-            }
-
-        else:
-            task = self.context_resolver.resolve(task)
-
-
-        # =============================================
-        # Create Execution Plan
-        # =============================================
-
-        plan = self.planner.create_plan(task)
-
-        # =============================================
-        # Evaluate Plan
-        # =============================================
-
-        decision = self.decision_engine.evaluate(
-            plan,
-            self.session,
+        orchestrator = getattr(
+            self,
+            "agent_orchestrator",
+            None,
         )
 
-        # =============================================
-        # Decision Requires Confirmation
-        # =============================================
+        if orchestrator is None:
+            orchestrator = AgentOrchestrator(
+                brain=self.brain,
+                context_resolver=getattr(
+                    self,
+                    "context_resolver",
+                    None,
+                ),
+                planner=getattr(
+                    self,
+                    "planner",
+                    None,
+                ),
+                decision_engine=getattr(
+                    self,
+                    "decision_engine",
+                    None,
+                ),
+                execution_engine=getattr(
+                    self,
+                    "execution_engine",
+                    None,
+                ),
+                conversation=self.conversation,
+                formatter=getattr(
+                    self,
+                    "formatter",
+                    None,
+                ),
+                session=getattr(
+                    self,
+                    "session",
+                    None,
+                ),
+                conversational_responder=getattr(
+                    self,
+                    "conversational_responder",
+                    None,
+                ),
+                objective_service=getattr(
+                    self,
+                    "objective_service",
+                    None,
+                ),
+                protected_action_handlers={
+                    "send_whatsapp_message": self._handle_whatsapp_message,
+                    "close_process": self._handle_close_process,
+                },
+            )
 
-        if not decision.proceed:
+            self.agent_orchestrator = orchestrator
 
-            if decision.requires_confirmation:
-
-                return self.conversation.ask_confirmation(
-                    plan=plan,
-                    question=decision.question,
-                )
-
-            return decision.question
-
-        # =============================================
-        # Execute
-        # =============================================
-
-        results = self.execution_engine.execute(plan)
-
-        return self.formatter.format(results)
+        return orchestrator
 
     # =================================================
     # Collect Missing WhatsApp Details
@@ -579,7 +662,6 @@ class KaraAssistant:
 
     def _handle_whatsapp_approval(self) -> str:
 
-        # Consume approval first. This makes it one-use.
         pending = self.conversation.confirm_pending()
 
         if pending is None:
@@ -607,7 +689,6 @@ class KaraAssistant:
                 "No message was sent."
             )
 
-        # Retrieve the existing WhatsApp skill.
         skill = self.skill_manager.find_skill(
             "send_whatsapp_message"
         )
@@ -770,16 +851,35 @@ class KaraAssistant:
     # Interactive Interface
     # =================================================
 
-    
     def start(self):
         voice_alerter = getattr(self, "voice_alerter", None)
         system_monitor = getattr(self, "system_monitor", None)
         notification_service = getattr(
-            self, "notification_service", None
+            self,
+            "notification_service",
+            None,
         )
         skill_manager = getattr(self, "skill_manager", None)
+        objective_repository = getattr(
+            self,
+            "objective_repository",
+            None,
+        )
+        objective_service = getattr(
+            self,
+            "objective_service",
+            None,
+        )
 
         try:
+            if objective_service is not None:
+                recovery_report = objective_service.recover()
+
+                for warning in recovery_report.get("warnings", []):
+                    console.print(
+                        f"[yellow]Objective recovery warning: {warning}[/yellow]"
+                    )
+
             if voice_alerter is not None:
                 voice_alerter.start()
 
@@ -852,9 +952,8 @@ class KaraAssistant:
                             f"\n[cyan]Kara:[/cyan] {response}\n"
                         )
 
-                        if speak_response:
-                            if voice_alerter is not None:
-                                voice_alerter.announce_text(response)
+                        if speak_response and voice_alerter is not None:
+                            voice_alerter.announce_text(response)
 
                 except KeyboardInterrupt:
                     console.print("\n[yellow]Kara stopped.[/yellow]")
@@ -878,3 +977,6 @@ class KaraAssistant:
 
             if voice_alerter is not None:
                 voice_alerter.close()
+
+            if objective_repository is not None:
+                objective_repository.close()

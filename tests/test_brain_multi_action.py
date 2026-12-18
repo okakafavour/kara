@@ -212,3 +212,40 @@ def test_shared_action_verb_with_multiple_targets_uses_reasoner(monkeypatch):
         "battery_status",
         "memory_status",
     ]
+
+
+def test_shared_action_targets_route_to_reasoner():
+    brain = make_brain()
+
+    commands = [
+        "check my battery and memory",
+        "check my cpu and memory usage",
+        "check my cpu and temperature",
+    ]
+
+    for command in commands:
+        assert brain._might_be_compound(command) is True
+
+
+def test_comparison_does_not_require_compound_routing():
+    brain = make_brain()
+
+    assert brain._might_be_compound(
+        "compare iPhone 12 and iPhone 13"
+    ) is False
+
+
+def test_independent_actions_still_route_to_reasoner():
+    brain = make_brain()
+
+    assert brain._might_be_compound(
+        "open Firefox and check my laptop temperature"
+    ) is True
+
+
+def test_shared_action_routing_does_not_depend_on_repeated_verb():
+    brain = make_brain()
+
+    assert brain._might_be_compound(
+        "check my battery and memory"
+    ) is True

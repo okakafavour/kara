@@ -1,3 +1,5 @@
+from unittest import result
+
 import pytest
 
 from app.brain.brain import Brain
@@ -61,8 +63,13 @@ def test_browser_skill_opens_youtube_search():
     assert opened_urls == [
         "https://www.youtube.com/results?search_query=A+Fated+Heart"
     ]
-    assert "YouTube" in result
-    assert "A Fated Heart" in result
+    assert result.success is True
+    assert result.action == "browser_search"
+    assert result.payload["engine"] == "youtube"
+    assert "YouTube" in result.payload["message"]
+    assert result.verification_status == "unverified"
+    assert result.payload["query"] == "A Fated Heart"
+    assert "A Fated Heart" in result.payload["message"]
 
 
 

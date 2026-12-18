@@ -1,22 +1,14 @@
-
 import shutil
 import subprocess
 from urllib.parse import urlencode
 
+from app.execution.models.action_result import ActionResult
 from app.skills.base import BaseSkill
 from app.skills.browser.browser import BrowserEngine
 
 
 class BrowserSkill(BaseSkill):
-    """
-    Handles normal browser navigation and searching.
-
-    Uses the system's default browser for ordinary
-    browsing instead of launching a separate Playwright
-    browser instance.
-
-    Playwright remains available for advanced automation.
-    """
+    """Handles normal browser navigation and searching."""
 
     SEARCH_URLS = {
         "google": "https://www.google.com/search",
@@ -45,14 +37,7 @@ class BrowserSkill(BaseSkill):
         return (
             "Handles general web research and browser navigation. "
             "Can search Google, Bing, DuckDuckGo, and YouTube. "
-            "Can find videos, movies, tutorials, music videos, "
-            "product prices, comparisons, reviews, recommendations, "
-            "courses, explanations, current events, news, and answers "
-            "to factual questions. "
-            "Preserve the user's requested search platform and "
-            "complete search intention. "
-            "Use Google by default when no platform is specified. "
-            "Can also open websites directly using browser_open."
+            "Preserves the requested search platform and intention."
         )
 
     @property
@@ -66,15 +51,7 @@ class BrowserSkill(BaseSkill):
     def can_handle(self, task: dict) -> bool:
         return task.get("intent", "").startswith("browser")
 
-    # -------------------------------------------------
-    # Open URL
-    # -------------------------------------------------
-
     def open_url(self, url: str) -> bool:
-        """
-        Open a URL using the system's default browser.
-        """
-
         if not self.launcher:
             raise RuntimeError("xdg-open was not found.")
 
@@ -90,106 +67,158 @@ class BrowserSkill(BaseSkill):
 
         return True
 
-    # -------------------------------------------------
-    # Build Search URL
-    # -------------------------------------------------
-
     def build_search_url(self, query: str, engine: str) -> str:
-        """
-        Build a search URL for the requested platform.
-        """
-
         if engine not in self.SEARCH_URLS:
             raise ValueError(
                 f"Search engine '{engine}' is not supported."
             )
 
-        query_parameter = (
+        parameter = (
             "search_query" if engine == "youtube" else "q"
         )
 
         return (
             self.SEARCH_URLS[engine]
             + "?"
-            + urlencode({query_parameter: query})
+            + urlencode({parameter: query})
         )
 
-    # -------------------------------------------------
-    # Execute
-    # -------------------------------------------------
+    @staticmethod
+    def _failure(intent, message, error=None, **payload):
+        return ActionResult(
+            action=intent,
+            success=False,
+            error=error or message,
+            payload={
+                "message": message,
+                **payload,
+            },
+            execution_status="failed",
+            verification_status="not_attempted",
+        )
 
-    def execute(self, task: dict):
-
+    def execute(self, task: dict) -> ActionResult:
         intent = task.get("intent")
-        entities = task.get("entities", {})
-
-        # ---------------------------------------------
-        # Open Website
-        # ---------------------------------------------
+        entities = task.get("entities") or {}
 
         if intent == "browser_open":
-
             url = entities.get("url")
 
             if not isinstance(url, str) or not url.strip():
-                return "No URL was provided."
+                return self._failure(
+                    intent,
+                    "No URL was provided.",
+                    url="",
+                )
+
+            url = url.strip()
 
             try:
-                self.open_url(url.strip())
+                self.open_url(url)
 
-                return f"Opened {url} in Firefox."
+                return ActionResult(
+                    action=intent,
+                    success=True,
+                    payload={
+                        "url": url,
+                        "message": (
+                            f"Browser launch requested for {url}. "
+                            "The page load has not been verified."
+                        ),
+                    },
+                    execution_status="succeeded",
+                    verification_status="unverified",
+                )
 
             except (OSError, RuntimeError) as error:
-                return f"Could not open website: {error}"
-
-        # ---------------------------------------------
-        # Search Platform
-        # ---------------------------------------------
+                return self._failure(
+                    intent,
+                    f"Could not request browser launch: {error}",
+                    url=url,
+                )
 
         if intent == "browser_search":
-
             query = entities.get("query", "")
 
             if not isinstance(query, str) or not query.strip():
-                return "What would you like me to search for?"
+                return self._failure(
+                    intent,
+                    "What would you like me to search for?",
+                )
 
             query = query.strip()
-
             engine = entities.get("engine", "google")
 
             if not isinstance(engine, str):
-                return "The requested search platform is invalid."
+                return self._failure(
+                    intent,
+                    "The requested search platform is invalid.",
+                )
 
             engine = engine.strip().lower()
 
             if engine not in self.SEARCH_URLS:
-                return f"Search engine '{engine}' is not supported."
+                return self._failure(
+                    intent,
+                    f"Search engine '{engine}' is not supported.",
+                    engine=engine,
+                )
 
             try:
                 url = self.build_search_url(query, engine)
-
                 self.open_url(url)
 
                 display_name = self.SEARCH_DISPLAY_NAMES[engine]
 
-                return (
-                    f'Searched {display_name} for "{query}".'
+                return ActionResult(
+                    action=intent,
+                    success=True,
+                    payload={
+                        "url": url,
+                        "query": query,
+                        "engine": engine,
+                        "message": (
+                            f"Search requested on {display_name} "
+                            f'for "{query}". Page loading has not '
+                            "been verified."
+                        ),
+                    },
+                    execution_status="succeeded",
+                    verification_status="unverified",
                 )
 
             except (OSError, RuntimeError, ValueError) as error:
-                return f"Search failed: {error}"
-
-        # ---------------------------------------------
-        # Close Automation Browser
-        # ---------------------------------------------
+                return self._failure(
+                    intent,
+                    f"Search failed: {error}",
+                    query=query,
+                    engine=engine,
+                )
 
         if intent == "browser_close":
+            try:
+                self.browser.close()
 
-            self.browser.close()
+                return ActionResult(
+                    action=intent,
+                    success=True,
+                    payload={
+                        "message": (
+                            "Closed Kara's automation browser session. "
+                            "Your normal Firefox windows were not closed."
+                        ),
+                    },
+                    execution_status="succeeded",
+                    verification_status="unverified",
+                )
 
-            return (
-                "Closed Kara's automation browser session. "
-                "Your normal Firefox windows were not closed."
-            )
+            except Exception as error:
+                return self._failure(
+                    intent,
+                    f"Could not close the automation browser: {error}",
+                )
 
-        return "Unknown browser command."
+        return self._failure(
+            intent or "browser_unknown",
+            "Unknown browser command.",
+        )

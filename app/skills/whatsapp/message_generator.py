@@ -1,4 +1,6 @@
+
 from app.llm.manager import LLMManager
+from app.llm.tasks import LLMTask
 
 
 class WhatsAppMessageGenerator:
@@ -31,7 +33,9 @@ Rules:
 """
 
     def __init__(self, manager=None):
-        self.manager = manager or LLMManager()
+        self.manager = (
+            manager if manager is not None else LLMManager()
+        )
 
     def generate(
         self,
@@ -60,6 +64,7 @@ Write the WhatsApp message now.
         response = self.manager.ask(
             prompt,
             system_prompt=self.SYSTEM_PROMPT,
+            task=LLMTask.WHATSAPP_MESSAGE_GENERATION,
         )
 
         if not response.success:

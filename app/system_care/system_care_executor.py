@@ -247,4 +247,15 @@ class SystemCareExecutor:
                 "message": message,
             },
             error=error,
+
+            execution_status=(
+                "succeeded" if requests_successful else "failed"
+            ),
+            verification_status=(
+                "verified"
+                if verification_successful
+                else "failed"
+                if verification is not None
+                else "unverified"
+            ),
         )

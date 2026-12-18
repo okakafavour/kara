@@ -282,24 +282,49 @@ class ResponseFormatter:
 
             return f"{self.ERROR} Couldn't open {app}."
 
+
         # =================================================
-        # BROWSER OPEN
+        # BROWSER
         # =================================================
 
-        elif action.action == "browser_open":
+        elif action.action in {
+            "browser_open",
+            "browser_search",
+            "browser_close",
+        }:
 
-            url = action.payload.get("url", "")
+            message = action.payload.get("message")
 
             if action.success:
-                return f"{self.SUCCESS} Opened {url}."
-
-            if action.error:
                 return (
-                    f"{self.ERROR} "
-                    f"Couldn't open {url}: {action.error}"
+                    f"{self.SUCCESS} "
+                    f"{message or 'Browser operation requested.'}"
                 )
 
-            return f"{self.ERROR} Couldn't open {url}."
+            return (
+                f"{self.ERROR} "
+                f"{message or action.error or 'Browser operation failed.'}"
+            )
+
+        # =================================================
+        # SPOTIFY
+        # =================================================
+
+        elif action.action.startswith("spotify_"):
+
+            message = action.payload.get("message")
+
+            if action.success:
+                return (
+                    f"{self.SUCCESS} "
+                    f"{message or 'Spotify operation completed.'}"
+                )
+
+            return (
+                f"{self.ERROR} "
+                f"{message or action.error or 'Spotify operation failed.'}"
+            )
+
 
         # =================================================
         # OPEN PROJECT
@@ -1000,6 +1025,7 @@ class ResponseFormatter:
     # Format Research
     # =================================================
 
+
     def _format_research(
         self,
         action: ActionResult,
@@ -1010,10 +1036,10 @@ class ResponseFormatter:
         if not action.success:
             return (
                 f"{self.ERROR} "
-                + payload.get(
+                + str(payload.get(
                     "message",
                     "Research could not be completed.",
-                )
+                ))
             )
 
         lines = []
@@ -1021,41 +1047,100 @@ class ResponseFormatter:
         # Main Answer
         answer = payload.get("answer")
 
-        if answer:
-            lines.append(answer)
+        if isinstance(answer, str) and answer.strip():
+            lines.append(answer.strip())
 
         # Key Points
         key_points = payload.get("key_points", [])
 
-        if key_points:
-
+        if isinstance(key_points, list) and key_points:
             lines.append("")
             lines.append("Key points:")
 
             for point in key_points:
-                lines.append(f"- {point}")
+                if isinstance(point, str) and point.strip():
+                    lines.append(f"- {point.strip()}")
+
+        # Claim Assessments
+        assessments = payload.get("claim_assessments", [])
+
+        if isinstance(assessments, list) and assessments:
+            lines.append("")
+            lines.append("Evidence assessment:")
+
+            labels = {
+                "supported": "SUPPORTED",
+                "unsupported": "UNSUPPORTED",
+                "uncertain": "UNCERTAIN",
+                "unavailable": "UNAVAILABLE",
+            }
+
+            for assessment in assessments:
+                if not isinstance(assessment, dict):
+                    continue
+
+                status = str(
+                    assessment.get("status", "unknown")
+                ).lower()
+
+                label = labels.get(status, "UNKNOWN")
+
+                claim = (
+                    assessment.get("claim")
+                    or assessment.get("text")
+                    or ""
+                )
+
+                reason = assessment.get("reason", "")
+
+                description = (
+                    claim.strip()
+                    if isinstance(claim, str)
+                    else ""
+                )
+
+                if isinstance(reason, str) and reason.strip():
+                    description = (
+                        f"{description} — {reason.strip()}"
+                        if description
+                        else reason.strip()
+                    )
+
+                evidence_ids = assessment.get("evidence_ids")
+
+                if (
+                    isinstance(evidence_ids, list)
+                    and evidence_ids
+                ):
+                    description += (
+                        f" (Evidence IDs: "
+                        f"{', '.join(map(str, evidence_ids))})"
+                    )
+
+                lines.append(
+                    f"- [{label}] "
+                    f"{description or 'No assessment details available.'}"
+                )
 
         # Caveats
         caveats = payload.get("caveats", [])
 
-        if caveats:
-
+        if isinstance(caveats, list) and caveats:
             lines.append("")
             lines.append("Caveats:")
 
             for caveat in caveats:
-                lines.append(f"- {caveat}")
+                if isinstance(caveat, str) and caveat.strip():
+                    lines.append(f"- {caveat.strip()}")
 
         # Conflicting Information
         conflicts = payload.get("conflicts", [])
 
-        if conflicts:
-
+        if isinstance(conflicts, list) and conflicts:
             lines.append("")
             lines.append("Conflicting information:")
 
             for conflict in conflicts:
-
                 if isinstance(conflict, dict):
                     description = (
                         conflict.get("message")
@@ -1065,20 +1150,26 @@ class ResponseFormatter:
                 else:
                     description = str(conflict)
 
-                lines.append(f"- {description}")
+                if description.strip():
+                    lines.append(f"- {description}")
 
         # Sources
         sources = payload.get("sources", [])
 
-        if sources:
-
+        if isinstance(sources, list) and sources:
             lines.append("")
             lines.append("Sources:")
 
             for source in sources:
-
-                title = source.get("title", "Untitled source")
-                url = source.get("url", "")
+                if isinstance(source, dict):
+                    title = source.get(
+                        "title",
+                        "Untitled source",
+                    )
+                    url = source.get("url", "")
+                else:
+                    title = "Untitled source"
+                    url = ""
 
                 lines.append(
                     f"- {title}: {url}"
@@ -1089,12 +1180,12 @@ class ResponseFormatter:
         # Warnings
         warnings = payload.get("warnings", [])
 
-        if warnings:
-
+        if isinstance(warnings, list) and warnings:
             lines.append("")
             lines.append("Warnings:")
 
             for warning in warnings:
-                lines.append(f"- {warning}")
+                if warning is not None:
+                    lines.append(f"- {warning}")
 
         return "\n".join(lines) or "Research completed."

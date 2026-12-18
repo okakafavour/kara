@@ -30,17 +30,20 @@ class ConversationManager:
     # --------------------------------------------------
     # Conversation Control
     # --------------------------------------------------
-
     def ask_confirmation(
         self,
         plan,
         question,
         action="confirmation",
+        metadata=None,
     ):
+        """Store a pending confirmation and its associated metadata."""
+
         self.state.pending_action = PendingAction(
             plan=plan,
             question=question,
             action=action,
+            metadata=metadata,
         )
 
         return question
@@ -90,7 +93,7 @@ class ConversationManager:
         )
 
         return question
-    
+
     def ask_whatsapp_confirmation(
         self,
         recipient: str,

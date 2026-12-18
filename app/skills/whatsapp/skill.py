@@ -16,6 +16,7 @@ class WhatsAppSkill(BaseSkill):
         contact_resolver=None,
         message_generator=None,
         message_sender=None,
+        llm_manager=None,
     ):
         if contact_resolver is None:
             self.browser = WhatsAppBrowser()
@@ -31,8 +32,8 @@ class WhatsAppSkill(BaseSkill):
                 None,
             )
 
-        self.message_generator = (
-            message_generator or WhatsAppMessageGenerator()
+        self.message_generator = message_generator or WhatsAppMessageGenerator(
+            manager=llm_manager
         )
 
         self.message_sender = message_sender
@@ -193,4 +194,6 @@ class WhatsAppSkill(BaseSkill):
             action="send_whatsapp_message",
             success=True,
             payload=result,
+            execution_status="succeeded",
+            verification_status="verified",
         )

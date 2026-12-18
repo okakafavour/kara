@@ -3,6 +3,7 @@ import json
 
 from app.llm.manager import LLMManager
 from app.llm.parser import LLMParser
+from app.llm.tasks import LLMTask
 
 
 class ClaimEvidenceValidationError(Exception):
@@ -13,8 +14,8 @@ class ClaimEvidenceValidator:
     """
     Assesses claims against individual evidence records.
 
-    Qwen classifies each record independently.
-    Python aggregates the classifications into a final status.
+    The configured LLM provider classifies each evidence record
+    independently. Python aggregates the classifications.
     """
 
     VALID_STANCES = {
@@ -115,6 +116,80 @@ Stance: supports.
 
 Reason: Goroutines directly establish concurrent execution.
 
+MULTI-PART CLAIM RULES:
+
+A claim may contain multiple independent propositions,
+features, properties, or conditions.
+
+Assess ALL parts of the claim before assigning a stance.
+
+- Use "supports" only when the evidence establishes
+  every material part of the claim.
+
+- Use "contradicts" only when the evidence directly
+  disproves the complete claim, rather than merely
+  disproving one part of a multi-part claim.
+
+- Use "unclear" when the evidence supports some parts
+  but contradicts, omits, or fails to establish
+  other material parts.
+
+- Use "unclear" when evidence directly contradicts
+  one part but does not address the remaining parts.
+
+- Use "irrelevant" when the evidence does not address
+  any material part of the claim.
+
+EXAMPLE:
+
+Claim: PostgreSQL supports ACID transactions and
+automatically shards data across multiple servers.
+
+Evidence: PostgreSQL supports ACID transactions,
+but does not provide automatic horizontal sharding
+as a built-in feature.
+
+Stance: unclear.
+
+Reason: The evidence supports the ACID transaction
+part but contradicts the automatic sharding part.
+The complete claim therefore has mixed evidence.
+
+Never allow one supported or contradicted part
+to determine the classification of the entire
+multi-part claim.
+
+RELEVANCE VS. SUFFICIENCY RULES:
+
+Distinguish between evidence relevance and evidence strength.
+
+- Use "unclear" when evidence discusses a mechanism,
+  characteristic, or technical concept that is meaningfully
+  related to the specific claim but does not establish
+  whether the claim is true.
+
+- Use "irrelevant" when evidence does not meaningfully
+  address any part of the claim.
+
+- Related technical mechanisms must not automatically
+  be treated as proof of a claimed outcome.
+
+EXAMPLE:
+
+Claim: PostgreSQL can handle high transaction throughput.
+
+Evidence: PostgreSQL uses Multi-Version Concurrency
+Control (MVCC) for concurrency control.
+
+Stance: unclear.
+
+Reason: MVCC is relevant to PostgreSQL's concurrency
+behavior, but the evidence does not establish its
+transaction throughput capacity.
+
+Do not classify technically related evidence as
+irrelevant merely because it does not prove the claim.
+
 ADDITIONAL RULES:
 
 - Same subject does not mean same capability.
@@ -141,7 +216,7 @@ Do not include Markdown code fences.
 
 
     def __init__(self, manager=None):
-        self.manager = manager or LLMManager()
+        self.manager = manager if manager is not None else LLMManager()
 
     def validate_claim(self, claim: dict) -> dict:
         if not isinstance(claim, dict):
@@ -205,27 +280,74 @@ Do not include Markdown code fences.
             },
         }
 
+        prompt = json.dumps(prompt_data, ensure_ascii=False)
+
         response = self.manager.ask(
-            json.dumps(prompt_data, ensure_ascii=False),
+            prompt,
             system_prompt=self.SYSTEM_PROMPT,
+            task=LLMTask.CLAIM_EVIDENCE_VALIDATION,
         )
 
+        # The manager has already applied provider-level fallback.
+        # Do not perform another retry when the request itself failed.
         if not response.success:
             raise ClaimEvidenceValidationError(
                 f"LLM assessment failed: {response.error}"
             )
 
-        parsed = LLMParser.parse(response.content)
+        try:
+            parsed = LLMParser.parse(response.content)
 
-        if not isinstance(parsed, dict):
-            raise ClaimEvidenceValidationError(
-                "The LLM returned an invalid evidence assessment."
+            if not isinstance(parsed, dict):
+                raise ClaimEvidenceValidationError(
+                    "The LLM returned an invalid evidence assessment."
+                )
+
+            return self._normalize_evidence_result(
+                parsed,
+                record["evidence_id"],
             )
 
-        return self._normalize_evidence_result(
-            parsed,
-            record["evidence_id"],
-        )
+        except ClaimEvidenceValidationError as primary_error:
+            # The provider succeeded, but its assessment was unusable.
+            # Retry exactly once with Ollama, without manager fallback.
+            retry_response = self.manager.ask(
+                prompt,
+                system_prompt=self.SYSTEM_PROMPT,
+                task=LLMTask.CLAIM_EVIDENCE_VALIDATION,
+                provider_override="ollama",
+            )
+
+            if not retry_response.success:
+                raise ClaimEvidenceValidationError(
+                    "Groq returned an invalid assessment "
+                    f"({primary_error}). "
+                    "Ollama retry failed: "
+                    f"{retry_response.error}"
+                ) from primary_error
+
+            try:
+                retry_parsed = LLMParser.parse(
+                    retry_response.content
+                )
+
+                if not isinstance(retry_parsed, dict):
+                    raise ClaimEvidenceValidationError(
+                        "The LLM returned an invalid evidence assessment."
+                    )
+
+                return self._normalize_evidence_result(
+                    retry_parsed,
+                    record["evidence_id"],
+                )
+
+            except ClaimEvidenceValidationError as retry_error:
+                raise ClaimEvidenceValidationError(
+                    "Groq returned an invalid assessment "
+                    f"({primary_error}). "
+                    "Ollama retry also returned an invalid assessment: "
+                    f"{retry_error}"
+                ) from retry_error
 
     @classmethod
     def _normalize_evidence_result(cls, response, evidence_id):

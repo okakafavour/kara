@@ -1,8 +1,14 @@
+import logging
 
 from rich.console import Console
 
 from app.assistant.assistant import KaraAssistant
 
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 console = Console()
 
